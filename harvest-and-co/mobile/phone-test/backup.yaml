@@ -2,6 +2,6 @@
 appId: com.isabgolbroker.app
 ---
 - launchApp: { stopApp: true, clearState: false }
-- extendedWaitUntil: { visible: "Send a backup", timeout: 90000 }
-- tapOn: "Send a backup"
+- extendedWaitUntil: { visible: "Back up now", timeout: 90000 }
+- tapOn: "Back up now"
 - extendedWaitUntil: { visible: ".*HarvestAndCo-backup.*", timeout: 20000 }

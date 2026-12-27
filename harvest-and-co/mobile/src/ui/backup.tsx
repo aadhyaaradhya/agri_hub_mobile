@@ -26,9 +26,9 @@ export function BackupPanel({ onlyWhenDue }: { onlyWhenDue?: boolean }) {
   return (
     <View style={{ gap: 10, backgroundColor: color.supplySoft, borderRadius: 18, padding: 16 }}>
       <T size={18} weight="bold">{onlyWhenDue ? 'Time for a backup' : 'Backup'}</T>
-      <T size={16}>{made ? `Last backup made ${ago(made)}.` : 'No backup made yet.'} Your data is only on this phone. Send the file to someone you trust: it holds names, prices and payments.</T>
+      <T size={16}>{made ? `Last backup made ${ago(made)}.` : 'No backup made yet.'} Your data is only on this phone. Choose Google Drive or WhatsApp on the next screen. The file holds names, prices and payments, so keep it private.</T>
       <ErrorText>{error}</ErrorText>
-      <Button label="Send a backup" busy={busy} onPress={send} />
+      <Button label="Back up now" busy={busy} onPress={send} />
     </View>
   );
 }
