@@ -1,0 +1,31 @@
+name: Share a tested APK
+# Puts the APK of one finished, fully tested "Android test APK" run on the Releases page, as it is.
+on:
+  push:
+    branches: [harvest-and-co]
+    paths: ['.github/workflows/share-apk.yml']
+permissions:
+  contents: write
+  actions: read
+env:
+  RUN: 52146360711
+  VERSION: 1.2.0
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+jobs:
+  share:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Only share a build whose tests all passed
+        run: |
+          test "$(gh run view $RUN --json conclusion -q .conclusion)" = success
+          echo "COMMIT=$(gh run view $RUN --json headSha -q .headSha)" >> "$GITHUB_ENV"
+      - run: gh run download $RUN -n harvest-and-co-test-apk -D apk
+      - name: Check the version and the signing key
+        run: |
+          mv "$(find apk -name '*.apk' | head -1)" "HarvestAndCo-$VERSION.apk"
+          tools=$(ls -d $ANDROID_HOME/build-tools/* | tail -1)
+          "$tools/aapt" dump badging "HarvestAndCo-$VERSION.apk" | grep -m1 "versionName='$VERSION'"
+          "$tools/apksigner" verify --print-certs "HarvestAndCo-$VERSION.apk" | grep -q fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c
+          sha256sum "HarvestAndCo-$VERSION.apk"
+      - run: gh release create "harvest-and-co-$VERSION" "HarvestAndCo-$VERSION.apk" --target "$COMMIT" --title "Harvest & Co. $VERSION for Android" --notes "Test version. Data stays on the phone. Make a backup every day, and don't uninstall the app."
