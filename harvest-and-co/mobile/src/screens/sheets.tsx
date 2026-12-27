@@ -1,0 +1,250 @@
+import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { api, type Contact, type Grade, type Inquiry, type Offer, type Person, type Role } from '../api';
+import { ago, gradeText, gstState, KG_PER_LOT, KG_PER_TON, lotsText, quantityText, rupees } from '../format';
+import { isBroker, isSupplier, useSession } from '../session';
+import { color } from '../theme';
+import { Button, ErrorText, Field, Press, Segments, T } from '../ui/basics';
+import { blankCompany, CompanyFields, companyReady } from '../ui/companyForm';
+import { Chip, GradePicker, gradeReady } from '../ui/grades';
+import { roleLabel } from '../ui/rows';
+import { Ledger, modeHint, modes } from './Deals';
+import { FindSupply } from './Matches';
+import { ContactFields, Invite, likelyLanguage } from './WhatsApp';
+import { decimalText, Fact, useAction } from './shared';
+
+type Unit = 'lot' | 'ton' | 'kg';
+const inKg: Record<Unit, number> = { lot: KG_PER_LOT, ton: KG_PER_TON, kg: 1 };
+/** Add supply or add demand. A broker also picks whose it is. */
+export function AddStock({ kind, close }: { kind: 'supply' | 'demand'; close: () => void }) {
+  const { me, people } = useSession();
+  const { busy, error, run } = useAction(close);
+  const supply = kind === 'supply';
+  const parties = people.filter((p) => p.status === 'approved' && p.role === (supply ? 'supplier' : 'buyer'));
+  const [party, setParty] = useState<string | null>(null);
+  const [grade, setGrade] = useState<Grade>({ product: 'husk', purity: null, mesh: null });
+  const [unit, setUnit] = useState<Unit>('lot');
+  const [amount, setAmount] = useState('1');
+  const [price, setPrice] = useState('');
+  const [note, setNote] = useState('');
+
+  const look = supply ? { tint: color.supply, ink: color.ink } : { tint: color.demand, ink: color.white };
+  const kg = Math.round(Number(amount || 0) * inKg[unit]);
+  const value = kg * Number(price || 0);
+  const ready = gradeReady(grade) && kg > 0 && (!supply || Number(price) > 0) && (!isBroker(me) || party);
+
+  const changeUnit = (next: Unit) => {
+    if (kg) setAmount(String(Number((kg / inKg[next]).toFixed(4))));
+    setUnit(next);
+  };
+  const step = (by: number) => setAmount(String(Math.max(0, Number((Number(amount || 0) + by * (unit === 'kg' ? 100 : 1)).toFixed(4)))));
+
+  const save = () => run('save', () => supply
+    ? api.addOffer({ supplierId: party ?? undefined, grade, quantityKg: kg, askingPricePerKg: Number(price), note })
+    : api.addInquiry({ buyerId: party ?? undefined, grade, quantityKg: kg, note }), supply ? 'Supply added' : isBroker(me) ? 'Demand added' : 'Inquiry added');
+
+  if (isBroker(me) && parties.length === 0) return <T size={18}>Add {supply ? 'a supplier' : 'a buyer'} in People first, then come back here.</T>;
+
+  return (
+    <>
+      {isBroker(me) && (
+        <View style={{ gap: 8 }}>
+          <T size={15} weight="medium" tone={color.inkSoft}>{supply ? 'Supplier' : 'Buyer'}</T>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {parties.map((p) => <Chip key={p.id} label={p.company} on={p.id === party} {...look} onPress={() => setParty(p.id)} />)}
+          </View>
+        </View>
+      )}
+      <GradePicker value={grade} onChange={setGrade} wanted={!supply} {...look} />
+      <View style={{ gap: 10 }}>
+        <T size={15} weight="medium" tone={color.inkSoft}>Quantity</T>
+        <Segments value={unit} onChange={changeUnit} options={[{ value: 'lot', label: 'Lots' }, { value: 'ton', label: 'Tons' }, { value: 'kg', label: 'Kilos' }]} />
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10 }}>
+          <Press onPress={() => step(-1)} accessibilityLabel="Less" style={styles.step}><T size={30} weight="medium" tone={color.peacock}>−</T></Press>
+          <Field label="" accessibilityLabel="Quantity" keyboardType="decimal-pad" value={amount} onChangeText={(t) => setAmount(decimalText(t, 4))} maxLength={10} center style={{ flex: 1 }} />
+          <Press onPress={() => step(1)} accessibilityLabel="More" style={styles.step}><T size={30} weight="medium" tone={color.peacock}>+</T></Press>
+        </View>
+        <T size={16} tone={color.inkSoft} style={{ textAlign: 'center' }}>{kg ? `${quantityText(kg)}, which is ${lotsText(kg)}` : '1 lot is 10 tons'}</T>
+      </View>
+      {supply && (
+        <Field label="Asking price" prefix="₹" suffix="per kg" keyboardType="decimal-pad" value={price} onChangeText={(t) => setPrice(decimalText(t, 2))} maxLength={8}
+          hint={value ? `Comes to ${rupees(Math.round(value))} for the full quantity` : isBroker(me) ? 'Buyers never see this' : 'Only you and your broker see this'} />
+      )}
+      <Field label="Note (optional)" placeholder={supply ? 'Packing, crop year' : 'Packing, delivery date'} value={note} onChangeText={setNote} maxLength={200} />
+      <ErrorText>{error}</ErrorText>
+      <Button label={supply ? 'Add supply' : isBroker(me) ? 'Add demand' : 'Add inquiry'} look={kind} busy={!!busy} disabled={!ready} onPress={save} />
+    </>
+  );
+}
+
+export function OfferSheet({ offer: opened, close }: { offer: Offer; close: () => void }) {
+  const { me, offers, samples } = useSession();
+  const { busy, error, run } = useAction(close);
+  const offer = offers.find((o) => o.id === opened.id) ?? opened;
+  const sample = isBroker(me) ? samples.find((x) => x.offerId === offer.id) : undefined;
+  const [price, setPrice] = useState(offer.negotiatedPricePerKg ? String(offer.negotiatedPricePerKg) : '');
+  const changed = Number(price || 0) !== (offer.negotiatedPricePerKg ?? 0);
+  return (
+    <>
+      <View>
+        <Fact label="Quantity" value={`${quantityText(offer.quantityKg)} (${lotsText(offer.quantityKg)})`} />
+        {offer.bookedKg ? <Fact label="Booked" value={`${quantityText(offer.bookedKg)}, ${quantityText(offer.quantityKg - offer.bookedKg)} left`} /> : null}
+        <Fact label="Grade" value={gradeText(offer.grade)} />
+        <Fact label="Asking price" value={`${rupees(offer.askingPricePerKg)} per kg`} />
+        {offer.supplierCity ? <Fact label="City" value={offer.supplierCity} /> : null}
+        {offer.note ? <Fact label="Note" value={offer.note} /> : null}
+        <Fact label="Added" value={ago(offer.createdAt)} />
+        {sample ? <Fact label={`Sample ${sample.code}`} value={{ requested: 'Asked for', sent: 'On its way to you', received: 'With you' }[sample.status]} /> : null}
+      </View>
+      {isBroker(me) && offer.open && !sample && <Button look="quiet" label="Ask for a sample" busy={busy === 'ask'} disabled={!!busy} onPress={() => run('ask', () => api.askForSample(offer.id), 'Sample asked for')} />}
+      {sample && sample.status !== 'received' && <Button look="quiet" label="I have the sample" busy={busy === 'got'} disabled={!!busy} onPress={() => run('got', () => api.markSampleReceived(sample.id), 'Sample received')} />}
+      {isBroker(me) && offer.open && (
+        <>
+          <Field label="Negotiated price" prefix="₹" suffix="per kg" keyboardType="decimal-pad" value={price} onChangeText={(t) => setPrice(decimalText(t, 2))} maxLength={8} hint="Only you see this. The supplier still sees their asking price." />
+          <Button label="Save price" busy={busy === 'price'} disabled={!changed || !!busy} onPress={() => run('price', () => api.setNegotiatedPrice(offer.id, Number(price) || null), 'Price saved')} />
+        </>
+      )}
+      <ErrorText>{error}</ErrorText>
+      {offer.open && <Button label="Close this lot" look="danger" busy={busy === 'close'} disabled={!!busy} onPress={() => run('close', () => api.closeOffer(offer.id), 'Lot closed')} />}
+    </>
+  );
+}
+
+export function InquirySheet({ inquiry, close, toMatches }: { inquiry: Inquiry; close: () => void; toMatches: () => void }) {
+  const { me } = useSession();
+  const { busy, error, run } = useAction(close);
+  const [finding, setFinding] = useState(false);
+  const left = inquiry.quantityKg - inquiry.bookedKg;
+  return (
+    <>
+      <View>
+        <Fact label="Quantity" value={`${quantityText(inquiry.quantityKg)} (${lotsText(inquiry.quantityKg)})`} />
+        {inquiry.bookedKg ? <Fact label="Booked" value={`${quantityText(inquiry.bookedKg)}, ${quantityText(left)} still needed`} /> : null}
+        <Fact label="Grade" value={gradeText(inquiry.grade, true)} />
+        {inquiry.buyerCity ? <Fact label="City" value={inquiry.buyerCity} /> : null}
+        {inquiry.note ? <Fact label="Note" value={inquiry.note} /> : null}
+        <Fact label="Asked" value={ago(inquiry.createdAt)} />
+      </View>
+      {isBroker(me) && inquiry.open && left > 0 && (finding
+        ? <FindSupply inquiry={inquiry} done={() => { close(); toMatches(); }} />
+        : <Button label="Find supply" onPress={() => setFinding(true)} />)}
+      <ErrorText>{error}</ErrorText>
+      {inquiry.open && <Button label="Close this inquiry" look="danger" busy={busy === 'close'} disabled={!!busy} onPress={() => run('close', () => api.closeInquiry(inquiry.id), 'Inquiry closed')} />}
+    </>
+  );
+}
+
+export function PersonSheet({ person, close }: { person: Person; close: () => void }) {
+  const { busy, error, run } = useAction(close);
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState('');
+  return (
+    <>
+      <View>
+        <Fact label="Role" value={roleLabel(person)} />
+        <Fact label="Contact" value={person.name} />
+        <Fact label="Mobile" value={`+91 ${person.phone}`} />
+        <Fact label="City" value={person.city} />
+        <Fact label="GST number" value={person.gstin} />
+        <Fact label="GST state" value={gstState(person.gstin) ?? 'Unknown'} />
+      </View>
+      <Ledger person={person} />
+      {person.status === 'pending' && (
+        <>
+          <T size={16} tone={color.inkSoft}>The app has checked this number for typing mistakes only. Look it up on the GST portal before you approve.</T>
+          {rejecting && <Field label="Reason, shown to them (optional)" value={reason} onChangeText={setReason} maxLength={200} autoFocus />}
+          <ErrorText>{error}</ErrorText>
+          {rejecting ? (
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Button label="Back" look="quiet" style={{ flex: 1 }} disabled={!!busy} onPress={() => setRejecting(false)} />
+              <Button label="Reject" look="danger" style={{ flex: 1 }} busy={!!busy} onPress={() => run('reject', () => api.decide(person.id, false, reason), `${person.company} rejected`)} />
+            </View>
+          ) : (
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Button label="Reject" look="danger" style={{ flex: 1 }} disabled={!!busy} onPress={() => setRejecting(true)} />
+              <Button label="Approve" style={{ flex: 1 }} busy={!!busy} onPress={() => run('approve', () => api.decide(person.id, true), `${person.company} approved`)} />
+            </View>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+export function AddPerson({ close }: { close: () => void }) {
+  const { busy, error, run } = useAction(close);
+  const [role, setRole] = useState<Role>('supplier');
+  const [phone, setPhone] = useState('');
+  const [company, setCompany] = useState(blankCompany);
+  const [contact, setContact] = useState<Contact | null>(null);
+  const chosen = contact ?? { whatsApp: false, dailyRate: false, language: likelyLanguage(company.gstin) };
+  return (
+    <>
+      <Segments value={role} onChange={setRole} options={[{ value: 'supplier', label: 'Supplier' }, { value: 'buyer', label: 'Buyer' }]} />
+      <Field label="Mobile number" prefix="+91" keyboardType="phone-pad" maxLength={10} value={phone} onChangeText={(t) => setPhone(t.replace(/\D/g, ''))} hint="They can log in with this number later" />
+      <CompanyFields value={company} onChange={setCompany} />
+      <ContactFields theirs value={chosen} onChange={setContact} />
+      <ErrorText>{error}</ErrorText>
+      <Button label={role === 'supplier' ? 'Add supplier' : 'Add buyer'} busy={!!busy} disabled={phone.length !== 10 || !companyReady(company)}
+        onPress={() => run('save', () => api.addPerson({ ...company, ...chosen, role, phone }), `${company.company} added`)} />
+    </>
+  );
+}
+
+export function Account({ close }: { close: () => void }) {
+  const { me, signOut, deleteAccount } = useSession();
+  const [leaving, setLeaving] = useState(false);
+  const [wait, setWait] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  const leave = async () => {
+    setWait(true);
+    setRefused(null);
+    try { await deleteAccount(); close(); } catch (e) { setRefused((e as Error).message); setWait(false); }
+  };
+  const { error, run } = useAction();
+  return (
+    <>
+      <View>
+        <Fact label="Name" value={me?.name ?? ''} />
+        {me?.company ? <Fact label="Company" value={me.company} /> : null}
+        <Fact label="Mobile" value={`+91 ${me?.phone}`} />
+        {me?.gstin ? <Fact label="GST number" value={me.gstin} /> : null}
+        {me?.brokerName ? <Fact label="Your broker" value={me.brokerName} /> : null}
+      </View>
+      {isBroker(me) && me?.dealMode ? (
+        <View style={{ gap: 8 }}>
+          <T size={20} weight="bold">New deals start as</T>
+          <Segments value={me.dealMode} onChange={(mode) => run('mode', () => api.setDealMode(mode), `New deals start as ${mode}`)} options={modes} />
+          <T size={16} tone={color.inkSoft}>{modeHint[me.dealMode]} You can still switch on each deal.</T>
+        </View>
+      ) : null}
+      {me && <ContactFields value={{ whatsApp: me.whatsApp, dailyRate: me.dailyRate, language: me.language ?? 'gu' }} onChange={(c) => run('whatsapp', () => api.setWhatsApp(c), c.whatsApp ? 'WhatsApp updates saved' : 'WhatsApp updates are off')} />}
+      <ErrorText>{error}</ErrorText>
+      {isBroker(me) && me?.brokerCode ? (
+        <View style={styles.code}>
+          <T size={16} tone={color.inkSoft}>Your broker code</T>
+          <T size={40} weight="heavy" tone={color.peacock} selectable style={{ letterSpacing: 5 }}>{me.brokerCode}</T>
+          <T size={16} tone={color.inkSoft} style={{ textAlign: 'center' }}>Suppliers and buyers type this when they register, so they reach you.</T>
+          <View style={{ alignSelf: 'stretch', marginTop: 12 }}><Invite /></View>
+        </View>
+      ) : null}
+      {!isBroker(me) && <T size={16} tone={color.inkSoft}>{isSupplier(me) ? 'Only you and your broker see your asking price. Buyers see quantities, never names or prices.' : 'Only you see the prices your broker sends you. Suppliers never see your name.'}</T>}
+      <Button label="Log out" look="danger" onPress={() => { close(); signOut(); }} />
+      {leaving ? (
+        <View style={{ gap: 10 }}>
+          <T size={17}>This deletes your name, mobile number and messages for good.{isBroker(me) ? '' : ` If you have finished deals, ${me?.brokerName} keeps your company name and GST number, because tax records must be kept.`}</T>
+          <ErrorText>{refused}</ErrorText>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Button label="Keep my account" look="quiet" style={{ flex: 1, paddingHorizontal: 8 }} disabled={wait} onPress={() => { setLeaving(false); setRefused(null); }} />
+            <Button label="Delete it" look="danger" style={{ flex: 1 }} busy={wait} onPress={leave} />
+          </View>
+        </View>
+      ) : <Press onPress={() => setLeaving(true)} style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><T size={16} weight="medium" tone={color.danger}>Delete my account</T></Press>}
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  step: { width: 60, height: 54, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: color.mist },
+  code: { alignItems: 'center', backgroundColor: color.mist, borderRadius: 20, padding: 18 },
+});

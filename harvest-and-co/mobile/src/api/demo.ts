@@ -1,0 +1,372 @@
+import { day, gstCheckDigit, indiaDate, isValidGstin, rupees, shortfall } from '../format';
+import { dealView, moneyView } from '../deal';
+import { demoMessages, say, takeAnswer } from './demoMessages';
+import { demoRates, putRates, takeRates } from './demoRates';
+import { clearLocal, loadLocal, saveLocal } from './device';
+import type { Api, Booking, Contact, BrokerMatch, BuyerMatch, Grade, GradeTotal, Inquiry, MatchStatus, Me, Offer, Payment, Person, Product, Quote, Sample } from './types';
+
+/**
+ * Starts with sample data, so the app can be tried without a server. Changes are kept on this phone only (device.ts).
+ * This is NOT where rules are enforced: the real ones live in the .NET API.
+ */
+export const demoAccounts = [
+  { label: 'Broker (you)', phone: '9999900001' },
+  { label: 'Supplier', phone: '9800000001' },
+  { label: 'Buyer', phone: '9800000004' },
+  { label: 'New user', phone: '9800000099' },
+];
+
+type StoredOffer = Required<Offer>;
+type StoredInquiry = Required<Inquiry>;
+
+const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+const gst = (first14: string) => first14 + gstCheckDigit(first14);
+let nextId = 100;
+const id = () => String(nextId++);
+
+const people: Person[] = [
+  { id: '1', role: 'supplier', status: 'approved', name: 'Ramesh Patel', company: 'Kesar Husk Traders', city: 'Unjha', gstin: gst('24AAKCK1201F1Z'), phone: '9800000001', createdAt: hoursAgo(700) },
+  { id: '2', role: 'supplier', status: 'approved', name: 'Bhavna Shah', company: 'Neelam Agro', city: 'Sidhpur', gstin: gst('24AANCN3382G1Z'), phone: '9800000002', createdAt: hoursAgo(600) },
+  { id: '3', role: 'supplier', status: 'approved', name: 'Mahendra Jat', company: 'Marudhar Seeds', city: 'Jalore', gstin: gst('08AAMCM7719H1Z'), phone: '9800000003', createdAt: hoursAgo(500) },
+  { id: '4', role: 'buyer', status: 'approved', name: 'Anil Mehta', company: 'Sarita Health Foods', city: 'Ahmedabad', gstin: gst('24AASCS4410J1Z'), phone: '9800000004', createdAt: hoursAgo(420) },
+  { id: '5', role: 'buyer', status: 'approved', name: 'Farida Contractor', company: 'Bluewater Exports', city: 'Mumbai', gstin: gst('27AABCB5529K1Z'), phone: '9800000005', createdAt: hoursAgo(300) },
+  { id: '6', role: 'buyer', status: 'pending', name: 'Suresh Nair', company: 'Malabar Wellness', city: 'Kochi', gstin: gst('32AAECM6638L1Z'), phone: '9800000006', createdAt: hoursAgo(2) },
+  { id: '7', role: 'supplier', status: 'pending', name: 'Jignesh Chaudhary', company: 'Umang Processing', city: 'Mehsana', gstin: gst('24AAFCU7747M1Z'), phone: '9800000007', createdAt: hoursAgo(5) },
+];
+
+const offer = (o: Partial<StoredOffer> & { supplierId: string; grade: Grade; quantityKg: number; askingPricePerKg: number }): StoredOffer => {
+  const p = people.find((x) => x.id === o.supplierId)!;
+  return { id: id(), note: null, open: true, bookedKg: 0, createdAt: new Date().toISOString(), negotiatedPricePerKg: null, supplierCompany: p.company, supplierCity: p.city, ...o };
+};
+const inquiry = (i: Partial<StoredInquiry> & { buyerId: string; grade: Grade; quantityKg: number }): StoredInquiry => {
+  const p = people.find((x) => x.id === i.buyerId)!;
+  return { id: id(), note: null, open: true, bookedKg: 0, createdAt: new Date().toISOString(), buyerCompany: p.company, buyerCity: p.city, ...i };
+};
+
+const g = (product: Product, purity: number | null = null, mesh: number | null = null): Grade => ({ product, purity, mesh });
+
+const offers: StoredOffer[] = [
+  offer({ supplierId: '1', grade: g('husk', 98), quantityKg: 20_000, askingPricePerKg: 520, createdAt: hoursAgo(30) }),
+  offer({ supplierId: '1', grade: g('powder', 95, 60), quantityKg: 8_000, askingPricePerKg: 545, createdAt: hoursAgo(3) }),
+  offer({ supplierId: '2', grade: g('husk', 95), quantityKg: 10_000, askingPricePerKg: 505, negotiatedPricePerKg: 498, createdAt: hoursAgo(26) }),
+  offer({ supplierId: '3', grade: g('seed', 99), quantityKg: 15_000, askingPricePerKg: 142.5, createdAt: hoursAgo(50) }),
+];
+const inquiries: StoredInquiry[] = [
+  inquiry({ buyerId: '4', grade: g('husk', 98), quantityKg: 5_000, note: 'Needs a sample first', createdAt: hoursAgo(28) }),
+  inquiry({ buyerId: '4', grade: g('powder', 95), quantityKg: 12_000, createdAt: hoursAgo(1) }),
+  inquiry({ buyerId: '5', grade: g('husk', 95), quantityKg: 18_000, note: 'For export', createdAt: hoursAgo(20) }),
+];
+
+const samples: Sample[] = [
+  { id: 's1', offerId: offers[0].id, status: 'received', code: 'K7QM', supplierCourier: null, requestedAt: hoursAgo(27) },
+  { id: 's2', offerId: offers[1].id, status: 'requested', code: 'R4HD', supplierCourier: null, requestedAt: hoursAgo(1) },
+];
+
+type StoredMatch = { id: string; offerId: string; inquiryId: string; quantityKg: number; status: MatchStatus; courier: string | null; feedback: string | null; createdAt: string; sentAt: string | null; quote?: Quote | null; deal?: StoredDeal | null };
+type StoredDeal = Omit<Booking, 'quantityKg'> & { bookedOn: string; dispatchedOn: string | null; deliveredOn: string | null; transport: string | null; payments: Payment[] };
+const matches: StoredMatch[] = [
+  { id: 'm1', offerId: offers[0].id, inquiryId: inquiries[0].id, quantityKg: 5_000, status: 'samplesent', courier: 'By hand', feedback: null, createdAt: hoursAgo(26), sentAt: hoursAgo(4),
+    quote: { quantityKg: 5_000, pricePerKg: 536, brokeragePerKg: 0, total: 2_680_000, status: 'sent', validUntil: new Date(Date.now() + 20 * 3_600_000).toISOString() } },
+  { id: 'm2', offerId: offers[0].id, inquiryId: inquiries[2].id, quantityKg: 15_000, status: 'matched', courier: null, feedback: null, createdAt: hoursAgo(18), sentAt: null },
+  { id: 'm3', offerId: offers[2].id, inquiryId: inquiries[2].id, quantityKg: 3_000, status: 'booked', courier: null, feedback: null, createdAt: hoursAgo(300), sentAt: null,
+    deal: { mode: 'trader', buyPricePerKg: 498, sellPricePerKg: 512, buyerBrokeragePerKg: 0, supplierBrokeragePerKg: 0, gstPercent: 5, brokerageGstPercent: 0, buyerTerms: { kind: 'days', days: 7 }, supplierTerms: { kind: 'days', days: 15 },
+      bookedOn: indiaDate(12), dispatchedOn: indiaDate(11), deliveredOn: indiaDate(9), transport: 'GJ 02 XX 0000', payments: [{ id: 'p1', side: 'buyer', amount: 1_000_000, paidOn: indiaDate(4), reference: 'NEFT' }] } },
+  { id: 'm4', offerId: offers[1].id, inquiryId: inquiries[1].id, quantityKg: 2_000, status: 'booked', courier: null, feedback: null, createdAt: hoursAgo(200), sentAt: null,
+    deal: { mode: 'broker', buyPricePerKg: 545, sellPricePerKg: 545, buyerBrokeragePerKg: 1, supplierBrokeragePerKg: 1, gstPercent: 5, brokerageGstPercent: 0, buyerTerms: { kind: 'advance', days: 0 }, supplierTerms: { kind: 'delivery', days: 0 },
+      bookedOn: indiaDate(6), dispatchedOn: indiaDate(3), deliveredOn: indiaDate(0), transport: null, payments: [{ id: 'p2', side: 'buyer', amount: 1_146_500, paidOn: indiaDate(5), reference: 'RTGS' }] } },
+];
+const ended = (m: StoredMatch) => m.status === 'rejected' || m.status === 'cancelled';
+const left = (x: { quantityKg: number; bookedKg: number }) => x.quantityKg - x.bookedKg;
+function recount() {
+  const booked = matches.filter((m) => m.status === 'booked');
+  for (const o of offers) o.bookedKg = booked.filter((m) => m.offerId === o.id).reduce((sum, m) => sum + m.quantityKg, 0);
+  for (const i of inquiries) i.bookedKg = booked.filter((m) => m.inquiryId === i.id).reduce((sum, m) => sum + m.quantityKg, 0);
+}
+function endUnbooked(which: (m: StoredMatch) => boolean) {
+  for (const m of matches) if (which(m) && m.status !== 'booked' && !ended(m)) m.status = 'cancelled';
+}
+
+recount();
+
+const owner: Me = {
+  phone: '9999900001', status: 'approved', roles: ['superadmin', 'broker'], name: 'Nehal', company: 'Harvest & Co.',
+  city: null, gstin: null, brokerName: null, brokerCode: 'ISAB01', dealMode: 'trader', whatsApp: true, language: 'gu', dailyRate: true, rejectReason: null,
+};
+const contacts = new Map<string, Contact>(people.map((p) => [p.phone, { whatsApp: true, dailyRate: true, language: p.gstin.startsWith('24') ? 'gu' : p.gstin.startsWith('08') ? 'hi' : 'en' }]));
+contacts.set(owner.phone, { whatsApp: true, language: 'gu', dailyRate: true });
+
+/** Everything a person can change, as it is written to the phone. */
+const snapshot = () => ({ phone, nextId, people, offers, inquiries, samples, matches, owner, contacts: [...contacts], messages: demoMessages, rates: takeRates() });
+type Snapshot = ReturnType<typeof snapshot>;
+const refill = <T,>(list: T[], from: T[]) => { list.length = 0; for (const x of from) list.push(x); };
+function put(s: Snapshot) {
+  phone = s.phone; nextId = s.nextId;
+  refill(people, s.people); refill(offers, s.offers); refill(inquiries, s.inquiries); refill(samples, s.samples); refill(matches, s.matches); refill(demoMessages, s.messages);
+  Object.assign(owner, s.owner);
+  contacts.clear();
+  for (const [number, contact] of s.contacts) contacts.set(number, contact);
+  putRates(s.rates);
+}
+let phone = '';
+let fresh = '';
+
+/** Forgets what was entered on this phone and goes back to the sample data. */
+export async function resetDemo() { put(JSON.parse(fresh)); await clearLocal(); }
+
+/** Saves after every action, also one that ends in an error message. */
+export function demoApi(): Api {
+  const api = memoryApi() as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>;
+  for (const [name, call] of Object.entries(api)) {
+    if (name === 'restore') continue;
+    api[name] = async (...a) => { try { return await call(...a); } finally { await saveLocal(snapshot()); } };
+  }
+  return api as unknown as Api;
+}
+
+function memoryApi(): Api {
+  let code = '';
+  const newestFirst = <T extends { createdAt: string }>(list: T[]) => [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const isBroker = () => phone === owner.phone;
+  const self = () => people.find((p) => p.phone === phone);
+  const whoAmI = (): Me => {
+    if (isBroker()) return { ...owner, ...contacts.get(owner.phone)! };
+    const p = self();
+    const blank = { ...(contacts.get(phone) ?? { whatsApp: false, language: null, dailyRate: false }), phone, brokerCode: null, dealMode: null, rejectReason: null };
+    return p
+      ? { ...blank, status: p.status, roles: [p.role], name: p.name, company: p.company, city: p.city, gstin: p.gstin, brokerName: p.role === 'broker' ? null : owner.name }
+      : { ...blank, status: 'new', roles: [], name: null, company: null, city: null, gstin: null, brokerName: null };
+  };
+  const wait = <T,>(value: T) => new Promise<T>((done) => setTimeout(() => done(value), 220));
+  const checkGst = (gstin: string) => {
+    if (!isValidGstin(gstin)) throw new Error("That GST number isn't valid. Check all 15 characters.");
+    if (people.some((p) => p.gstin === gstin)) throw new Error('This GST number is already registered.');
+  };
+
+  return {
+    requestOtp() {
+      code = String(Math.floor(100_000 + Math.random() * 900_000));
+      return wait({ devCode: code });
+    },
+    async verify(p, entered) {
+      await wait(null);
+      if (entered !== code) throw new Error('That code is wrong or has expired. Check it, or request a new one.');
+      phone = p;
+      return whoAmI();
+    },
+    async restore() {
+      fresh = JSON.stringify(snapshot());
+      const kept = await loadLocal<Snapshot>();
+      if (!kept) return null;
+      try { put(kept); } catch { await resetDemo(); }
+      return phone ? whoAmI() : null;
+    },
+    async signOut() { phone = ''; },
+    async deleteAccount() { await wait(null); throw new Error("Accounts can't be deleted in this preview."); },
+    me: () => wait(whoAmI()),
+    async register(body) {
+      await wait(null);
+      checkGst(body.gstin);
+      if (body.role !== 'broker' && body.brokerCode !== owner.brokerCode) throw new Error('No broker has that code. Ask your broker for the right one.');
+      const { brokerCode: _, whatsApp, language, dailyRate, ...details } = body;
+      contacts.set(phone, { whatsApp, language, dailyRate });
+      people.push({ id: id(), status: 'pending', phone, createdAt: new Date().toISOString(), ...details });
+      tell(self()!, 'account_waiting', () => [body.name, body.company, owner.name!]);
+      tell(null, 'approval_needed', () => [body.company, body.city]);
+      return whoAmI();
+    },
+    people: () => wait(newestFirst(people)),
+    async addPerson(body) {
+      await wait(null);
+      if (body.phone === owner.phone || people.some((p) => p.phone === body.phone)) throw new Error('This mobile number is already registered.');
+      checkGst(body.gstin);
+      const { whatsApp, language, dailyRate, ...details } = body;
+      const person: Person = { id: id(), status: 'approved', createdAt: new Date().toISOString(), ...details };
+      people.push(person);
+      contacts.set(body.phone, { whatsApp, language, dailyRate });
+      tell(person, 'account_added', () => [body.name, owner.name!, body.company]);
+      return person;
+    },
+    async decide(personId, approve, reason) {
+      await wait(null);
+      const person = people.find((p) => p.id === personId)!;
+      person.status = approve ? 'approved' : 'rejected';
+      tell(person, approve ? 'account_approved' : 'account_rejected', () => [person.name, approve ? owner.name! : reason || '-']);
+    },
+    offers: () => wait(newestFirst(isBroker() ? offers : offers.filter((o) => o.supplierId === self()?.id)
+      .map(({ negotiatedPricePerKg: _n, supplierCompany: _c, supplierCity: _t, supplierId: _s, ...own }) => own as StoredOffer))),
+    async addOffer({ supplierId, ...body }) { const o = offer({ ...body, supplierId: supplierId ?? self()!.id }); offers.push(o); const p = personOf(o.supplierId); tell(isBroker() ? p : null, isBroker() ? 'supply_noted' : 'new_supply', (w) => [isBroker() ? p.name : p.company, w.grade(o.grade), w.kg(o.quantityKg)]); await wait(null); },
+    async setNegotiatedPrice(offerId, price) { offers.find((o) => o.id === offerId)!.negotiatedPricePerKg = price; await wait(null); },
+    async closeOffer(offerId) { offers.find((o) => o.id === offerId)!.open = false; endUnbooked((m) => m.offerId === offerId); await wait(null); },
+    inquiries: () => wait(newestFirst(isBroker() ? inquiries : inquiries.filter((i) => i.buyerId === self()?.id)
+      .map(({ buyerCompany: _c, buyerCity: _t, buyerId: _b, ...own }) => own as StoredInquiry))),
+    async addInquiry({ buyerId, ...body }) { const i = inquiry({ ...body, buyerId: buyerId ?? self()!.id }); inquiries.push(i); const p = personOf(i.buyerId); tell(isBroker() ? p : null, isBroker() ? 'demand_noted' : 'new_demand', (w) => [isBroker() ? p.name : p.company, w.grade(i.grade), w.kg(i.quantityKg)]); await wait(null); },
+    async closeInquiry(inquiryId) { inquiries.find((i) => i.id === inquiryId)!.open = false; endUnbooked((m) => m.inquiryId === inquiryId); await wait(null); },
+    market() {
+      const order: Product[] = ['husk', 'powder', 'seed', 'khakha'];
+      const totals = new Map<string, GradeTotal>();
+      const add = (grade: Grade, side: 'supplyKg' | 'demandKg', kg: number) => {
+        const key = `${grade.product} ${grade.purity}`;
+        if (!totals.has(key)) totals.set(key, { product: grade.product, purity: grade.purity, supplyKg: 0, demandKg: 0 });
+        totals.get(key)![side] += kg;
+      };
+      for (const o of offers) if (o.open) add(o.grade, 'supplyKg', left(o));
+      for (const i of inquiries) if (i.open) add(i.grade, 'demandKg', left(i));
+      const grades = [...totals.values()].filter((t) => t.supplyKg + t.demandKg > 0)
+        .sort((a, b) => order.indexOf(a.product) - order.indexOf(b.product) || (b.purity ?? 0) - (a.purity ?? 0));
+      return wait({ supplyKg: grades.reduce((sum, t) => sum + t.supplyKg, 0), demandKg: grades.reduce((sum, t) => sum + t.demandKg, 0), grades });
+    },
+    candidates(inquiryId) {
+      const wanted = inquiries.find((i) => i.id === inquiryId)!.grade;
+      const gap = (o: StoredOffer) => Math.abs((o.grade.purity ?? 0) - (wanted.purity ?? 0));
+      const price = (o: StoredOffer) => o.negotiatedPricePerKg ?? o.askingPricePerKg;
+      return wait(offers
+        .filter((o) => o.open && left(o) > 0 && o.grade.product === wanted.product && !matches.some((m) => m.offerId === o.id && m.inquiryId === inquiryId && !ended(m)))
+        .map((o) => { const reason = shortfall(o.grade, wanted); return { offer: o as Offer, leftKg: left(o), fits: !reason, reason }; })
+        .sort((a, b) => Number(b.fits) - Number(a.fits) || gap(a.offer as StoredOffer) - gap(b.offer as StoredOffer) || price(a.offer as StoredOffer) - price(b.offer as StoredOffer)));
+    },
+    brokerMatches: () => wait(newestFirst(matches).map((m): BrokerMatch => {
+      const o = offers.find((x) => x.id === m.offerId)!;
+      const i = inquiries.find((x) => x.id === m.inquiryId)!;
+      return { ...m, sampleSent: !!m.sentAt, quote: m.quote ?? null, deal: m.deal ? dealView(m.quantityKg, m.deal) : null, supplierId: o.supplierId, buyerId: i.buyerId, supplierCompany: o.supplierCompany, buyerCompany: i.buyerCompany, grade: o.grade, wantedGrade: i.grade, pricePerKg: o.negotiatedPricePerKg ?? o.askingPricePerKg, sample: samples.find((x) => x.offerId === o.id) ?? null };
+    })),
+    buyerMatches: () => wait(newestFirst(matches).filter((m) => (m.sentAt || m.quote || m.deal) && inquiries.find((i) => i.id === m.inquiryId)!.buyerId === self()?.id).map((m): BuyerMatch => ({
+      quote: m.quote ?? null, deal: buyerDeal(m), id: m.id, inquiryId: m.inquiryId, quantityKg: m.quantityKg, status: m.status, courier: m.courier, feedback: m.feedback, sentAt: m.sentAt ?? m.createdAt,
+      grade: offers.find((o) => o.id === m.offerId)!.grade, code: m.sentAt ? samples.find((x) => x.offerId === m.offerId)!.code! : null,
+    }))),
+    async addMatch({ offerId, inquiryId, quantityKg }) {
+      await wait(null);
+      checkQuantity(offerId, inquiryId, quantityKg);
+      matches.push({ id: id(), offerId, inquiryId, quantityKg, status: 'matched', courier: null, feedback: null, createdAt: new Date().toISOString(), sentAt: null });
+    },
+    samples: () => wait(isBroker() ? [...samples] : samples.flatMap((x) => {
+      const o = offers.find((y) => y.id === x.offerId)!;
+      return o.supplierId === self()?.id ? [{ id: x.id, offerId: x.offerId, status: x.status, requestedAt: x.requestedAt, grade: o.grade, lotKg: o.quantityKg }] : [];
+    })),
+    async askForSample(offerId) { samples.push({ id: id(), offerId, status: 'requested', code: Math.random().toString(36).slice(2, 6).toUpperCase(), supplierCourier: null, requestedAt: new Date().toISOString() }); const o = offers.find((x) => x.id === offerId)!; tell(personOf(o.supplierId), 'sample_needed', (w) => [personOf(o.supplierId).name, w.grade(o.grade), w.kg(o.quantityKg), owner.name!], undefined, samples[samples.length - 1].id); await wait(null); },
+    async markSampleSent(sampleId, courier) { const x = samples.find((y) => y.id === sampleId)!; Object.assign(x, { status: 'sent', supplierCourier: courier || null }); const o = offers.find((y) => y.id === x.offerId)!; tell(null, 'sample_coming', (w) => [o.supplierCompany, w.grade(o.grade)]); await wait(null); },
+    async markSampleReceived(sampleId) { samples.find((x) => x.id === sampleId)!.status = 'received'; await wait(null); },
+    async sendSample(matchId, courier) { Object.assign(matchOf(matchId), { status: 'samplesent', courier: courier.trim() || null, sentAt: new Date().toISOString() }); toBuyer(matchId, 'sample_sent', (p, g, kg, notGiven) => [p.name, codeOf(matchId), g, kg, courier.trim() || notGiven]); await wait(null); },
+    async skipSample(matchId) { matchOf(matchId).status = 'approved'; await wait(null); },
+    async answerSample(matchId, approve, feedback) { Object.assign(matchOf(matchId), { status: approve ? 'approved' : 'rejected', feedback: feedback || null }); if (!isBroker()) toBroker(matchId, approve ? 'sample_approved' : 'sample_rejected', (p, g) => [p.company, codeOf(matchId), g]); await wait(null); },
+    async book(matchId, { quantityKg, ...terms }) {
+      await wait(null);
+      const m = matchOf(matchId);
+      checkQuantity(m.offerId, m.inquiryId, quantityKg);
+      toBuyer(matchId, 'order_booked', (p, g) => [p.name, g, quantityKg]);
+      toSupplier(matchId, 'lot_booked', (p, g) => [p.name, g, quantityKg]);
+      Object.assign(m, { status: 'booked', quantityKg, deal: { ...terms, bookedOn: indiaDate(), dispatchedOn: null, deliveredOn: null, transport: null, payments: [] } });
+      recount();
+    },
+    async setWhatsApp(contact) { contacts.set(phone, contact); await wait(null); },
+    ...demoRates({
+      wait,
+      canSee: (audience) => isBroker() || audience === 'everyone' || (audience === 'suppliers' && self()?.role === 'supplier'),
+      ask: (source) => say({ name: source.name, role: 'source' }, source.language, 'rate_ask', () => [source.name, owner.name!], {}),
+      subscribers: () => people.filter((p) => p.status === 'approved' && contacts.get(p.phone)?.dailyRate && contacts.get(p.phone)?.whatsApp),
+      send: (person, date, line) => { const { language } = contacts.get(person.phone)!; say({ name: person.company, role: person.role }, language, 'daily_rate', () => [date, line(language), owner.name!], {}); },
+    }),
+    messages: () => wait({ connected: false, messages: [...demoMessages].reverse() }),
+    async setDealMode(mode) { owner.dealMode = mode; await wait(null); },
+    async sendQuote(matchId, { validHours, ...q }) {
+      const m = matchOf(matchId);
+      m.quote = { ...q, quantityKg: m.quantityKg, total: m.quantityKg * (q.pricePerKg + q.brokeragePerKg), status: 'sent', validUntil: new Date(Date.now() + validHours * 3_600_000).toISOString() };
+      quoteMessage(m);
+      await wait(null);
+    },
+    async answerQuote(matchId, answer) { const q = matchOf(matchId).quote!; q.status = answer; toBroker(matchId, answer === 'accepted' ? 'price_accepted' : answer === 'declined' ? 'price_declined' : 'price_call', (p, g, kg) => [p.company, answer === 'callme' ? p.phone : rupees(q.pricePerKg), g, kg]); await wait(null); },
+    async dispatch(matchId, { transport }) { Object.assign(matchOf(matchId).deal!, { dispatchedOn: indiaDate(), transport: transport || null }); toBuyer(matchId, 'goods_dispatched', (p, g, kg, notGiven) => [p.name, g, kg, transport?.trim() || notGiven]); await wait(null); },
+    async markDelivered(matchId) { const m = matchOf(matchId);
+      m.deal!.deliveredOn = indiaDate();
+      const d = dealView(m.quantityKg, m.deal!);
+      const paid = d.buyerPaid >= d.buyerTotal;
+      toBuyer(matchId, paid ? 'goods_delivered_paid' : 'goods_delivered', (p, g, kg) => [p.name, g, kg, ...(paid ? [] : [day(d.buyerDueOn!)])]);
+      if (d.supplierPaid < d.supplierTotal) toSupplier(matchId, 'lot_delivered', (p, g, kg) => [p.name, g, kg, day(d.supplierDueOn!)]);
+      await wait(null);
+    },
+    async addPayment(matchId, { aheadOfBuyer: _, ...payment }) { matchOf(matchId).deal!.payments.unshift({ ...payment, reference: payment.reference || null, id: id() }); if (payment.side === 'buyer') toBuyer(matchId, 'payment_received', (p, g, kg) => [p.name, g, kg]); else toSupplier(matchId, 'payment_sent', (p, g, kg) => [p.name, owner.name!, g, kg]); await wait(null); },
+    async removePayment(matchId, paymentId) { const d = matchOf(matchId).deal!; d.payments = d.payments.filter((p) => p.id !== paymentId); await wait(null); },
+    money: () => wait(moneyView(matches.filter((m) => m.status === 'booked').map((m) => dealView(m.quantityKg, m.deal!)))),
+    sales: () => wait(matches.flatMap((m) => {
+      const o = offers.find((x) => x.id === m.offerId)!;
+      if (m.status !== 'booked' || o.supplierId !== self()?.id) return [];
+      const d = dealView(m.quantityKg, m.deal!);
+      return [{ id: `d${m.id}`, offerId: o.id, grade: o.grade, quantityKg: m.quantityKg, stage: d.stage === 'closed' ? 'delivered' as const : d.stage, paid: d.supplierPaid >= d.supplierTotal, dueOn: d.supplierDueOn }];
+    })),
+    async cancelMatch(matchId) { const m = matchOf(matchId); if (m.sentAt || m.quote || m.status === 'booked') toBuyer(matchId, 'order_ended', (p, g, kg) => [p.name, g, kg]); if (m.status === 'booked') toSupplier(matchId, 'lot_freed', (p, g, kg) => [p.name, g, kg]); m.status = 'cancelled'; recount(); await wait(null); },
+  };
+}
+
+// ---------- WhatsApp messages, as the server would write them ----------
+
+type Say = Parameters<typeof say>[3];
+type About = (person: Person, grade: string, quantity: string, notGiven: string) => (string | number)[];
+const personOf = (personId: string) => people.find((p) => p.id === personId)!;
+const codeOf = (matchId: string) => samples.find((x) => x.offerId === matchOf(matchId).offerId)!.code!;
+
+/** To the broker when person is null. */
+function tell(person: Person | null, template: string, values: Say, matchId?: string, sampleId?: string) {
+  const contact = contacts.get(person?.phone ?? owner.phone);
+  if (contact?.whatsApp) say(person ? { name: person.company, role: person.role } : { name: 'You', role: 'broker' }, contact.language, template, values, { matchId, sampleId });
+}
+function about(matchId: string, to: Person | null, subject: Person, template: string, values: About) {
+  const m = matchOf(matchId);
+  const o = offers.find((x) => x.id === m.offerId)!;
+  tell(to, template, (w) => values(subject, w.grade(o.grade), w.kg(m.quantityKg), w.notGiven).map((v) => (typeof v === 'number' ? w.kg(v) : v)), matchId);
+}
+const buyerOf = (matchId: string) => personOf(inquiries.find((i) => i.id === matchOf(matchId).inquiryId)!.buyerId);
+const supplierOf = (matchId: string) => personOf(offers.find((o) => o.id === matchOf(matchId).offerId)!.supplierId);
+const toBuyer = (matchId: string, template: string, values: About) => about(matchId, buyerOf(matchId), buyerOf(matchId), template, values);
+const toSupplier = (matchId: string, template: string, values: About) => about(matchId, supplierOf(matchId), supplierOf(matchId), template, values);
+const toBroker = (matchId: string, template: string, values: About) => about(matchId, null, buyerOf(matchId), template, values);
+const quoteMessage = (m: StoredMatch) => toBuyer(m.id, 'price_quote', (p, grade, kg) => {
+  const q = m.quote!;
+  const until = new Date(Date.parse(q.validUntil) + 330 * 60_000).toISOString();
+  return [p.name, grade, kg, rupees(q.pricePerKg) + (q.brokeragePerKg ? ` + ${rupees(q.brokeragePerKg)}` : ''), rupees(q.total), `${day(until)}, ${until.slice(11, 16)}`];
+});
+
+/** In the preview, a tap on a message button answers the way that person would from WhatsApp. */
+export async function demoTap(messageId: string, button: number) { answerAs(messageId, button); await saveLocal(snapshot()); }
+function answerAs(messageId: string, button: number) {
+  const tapped = takeAnswer(messageId, button);
+  if (!tapped) return;
+  const { key, matchId, sampleId } = tapped;
+  if (key === 'sent') {
+    const x = samples.find((y) => y.id === sampleId)!;
+    if (x.status !== 'requested') return;
+    x.status = 'sent';
+    const o = offers.find((y) => y.id === x.offerId)!;
+    return tell(null, 'sample_coming', (w) => [o.supplierCompany, w.grade(o.grade)]);
+  }
+  const m = matchOf(matchId!);
+  if (key === 'approve' || key === 'reject') {
+    if (m.status !== 'samplesent') return;
+    m.status = key === 'approve' ? 'approved' : 'rejected';
+    return toBroker(m.id, key === 'approve' ? 'sample_approved' : 'sample_rejected', (p, grade) => [p.company, codeOf(m.id), grade]);
+  }
+  const q = m.quote;
+  if (!q || m.status === 'booked' || ended(m) || q.status === 'accepted' || q.status === 'declined') return;
+  q.status = key === 'accept' ? 'accepted' : key === 'decline' ? 'declined' : 'callme';
+  toBroker(m.id, key === 'accept' ? 'price_accepted' : key === 'decline' ? 'price_declined' : 'price_call', (p, grade, kg) => [p.company, key === 'callme' ? p.phone : rupees(q.pricePerKg), grade, kg]);
+}
+
+function buyerDeal(m: StoredMatch): BuyerMatch['deal'] {
+  if (m.status !== 'booked') return null;
+  const d = dealView(m.quantityKg, m.deal!);
+  const seesPrice = m.quote?.status === 'accepted';
+  return { stage: d.stage === 'closed' ? 'delivered' : d.stage, paid: d.buyerPaid >= d.buyerTotal, dueOn: d.buyerDueOn, transport: d.transport, total: seesPrice ? d.buyerTotal : null, paidAmount: seesPrice ? d.buyerPaid : null };
+}
+
+const matchOf = (matchId: string) => matches.find((m) => m.id === matchId)!;
+function checkQuantity(offerId: string, inquiryId: string, kg: number) {
+  const o = offers.find((x) => x.id === offerId)!;
+  const i = inquiries.find((x) => x.id === inquiryId)!;
+  if (kg > left(o)) throw new Error(`Only ${left(o).toLocaleString('en-IN')} kg of this lot is left.`);
+  if (kg > left(i)) throw new Error(`The buyer needs only ${left(i).toLocaleString('en-IN')} kg more.`);
+}
+
+// What was sent before you opened the preview.
+toBuyer('m3', 'payment_due', (p, grade, kg) => [p.name, grade, kg, day(indiaDate(2))]);
+tell(personOf('1'), 'sample_needed', (w) => [personOf('1').name, w.grade(offers[1].grade), w.kg(offers[1].quantityKg), owner.name!], undefined, 's2');
+toBuyer('m1', 'sample_sent', (p, grade, kg) => [p.name, 'K7QM', grade, kg, 'By hand']);
+quoteMessage(matchOf('m1'));
+tell(null, 'approval_needed', () => ['Malabar Wellness', 'Kochi']);

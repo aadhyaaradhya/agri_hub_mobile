@@ -1,0 +1,118 @@
+import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
+import type { Api, Me } from './types';
+
+const TOKEN = 'session-token';
+// SecureStore uses the phone's keystore. It does not exist on web, where the session lasts until reload.
+const secure = Platform.OS !== 'web';
+
+/** Talks to the .NET API. */
+export function httpApi(baseUrl: string): Api {
+  let token: string | null = null;
+
+  async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+    let response: Response;
+    try {
+      response = await fetch(baseUrl + path, {
+        method,
+        headers: {
+          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    } catch {
+      throw new Error("Can't reach the server. Check your internet and try again.");
+    }
+    const text = await response.text();
+    if (response.status === 401) throw new SessionEnded();
+    if (!response.ok) {
+      let message = 'Something went wrong on the server. Try again.';
+      try { message = JSON.parse(text).message ?? message; } catch { /* not JSON */ }
+      throw new Error(message);
+    }
+    return (text ? JSON.parse(text) : undefined) as T;
+  }
+
+  return {
+    requestOtp: (phone) => call('POST', '/auth/otp', { phone }),
+    async verify(phone, code) {
+      const reply = await call<{ token: string; me: Me }>('POST', '/auth/verify', { phone, code });
+      token = reply.token;
+      if (secure) await SecureStore.setItemAsync(TOKEN, token);
+      return reply.me;
+    },
+    async restore() {
+      token = secure ? await SecureStore.getItemAsync(TOKEN) : null;
+      if (!token) return null;
+      try {
+        return await call<Me>('GET', '/me');
+      } catch (error) {
+        if (!(error instanceof SessionEnded)) throw error; // offline: keep the session
+        token = null;
+        if (secure) await SecureStore.deleteItemAsync(TOKEN);
+        return null;
+      }
+    },
+    async signOut() {
+      try { await call('POST', '/auth/signout'); } catch { /* sign out on the phone anyway */ }
+      token = null;
+      if (secure) await SecureStore.deleteItemAsync(TOKEN);
+    },
+    async deleteAccount() {
+      await call('DELETE', '/me');
+      token = null;
+      if (secure) await SecureStore.deleteItemAsync(TOKEN);
+    },
+    me: () => call('GET', '/me'),
+    register: (body) => call('POST', '/register', body),
+    people: () => call('GET', '/people'),
+    addPerson: (body) => call('POST', '/people', body),
+    decide: (id, approve, reason) => call('POST', `/people/${id}/decision`, { approve, reason }),
+    offers: () => call('GET', '/offers'),
+    addOffer: (body) => call('POST', '/offers', body),
+    setNegotiatedPrice: (id, pricePerKg) => call('PUT', `/offers/${id}/negotiated-price`, { pricePerKg }),
+    closeOffer: (id) => call('POST', `/offers/${id}/close`),
+    inquiries: () => call('GET', '/inquiries'),
+    addInquiry: (body) => call('POST', '/inquiries', body),
+    closeInquiry: (id) => call('POST', `/inquiries/${id}/close`),
+    market: () => call('GET', '/market'),
+    candidates: (inquiryId) => call('GET', `/inquiries/${inquiryId}/candidates`),
+    brokerMatches: () => call('GET', '/matches'),
+    buyerMatches: () => call('GET', '/matches'),
+    addMatch: (body) => call('POST', '/matches', body),
+    samples: () => call('GET', '/samples'),
+    askForSample: (offerId) => call('POST', `/offers/${offerId}/sample`),
+    markSampleSent: (id, courier) => call('POST', `/samples/${id}/sent`, { courier }),
+    markSampleReceived: (id) => call('POST', `/samples/${id}/received`),
+    sendSample: (id, courier) => call('POST', `/matches/${id}/send-sample`, { courier }),
+    skipSample: (id) => call('POST', `/matches/${id}/skip-sample`),
+    answerSample: (id, approve, feedback) => call('POST', `/matches/${id}/verdict`, { approve, feedback }),
+    setDealMode: (dealMode) => call('PUT', '/settings', { dealMode }),
+    sendQuote: (id, body) => call('POST', `/matches/${id}/quote`, body),
+    answerQuote: (id, answer) => call('POST', `/matches/${id}/quote/answer`, { answer }),
+    book: (id, body) => call('POST', `/matches/${id}/book`, body),
+    dispatch: (id, body) => call('POST', `/matches/${id}/dispatch`, body),
+    markDelivered: (id) => call('POST', `/matches/${id}/delivered`),
+    addPayment: (id, body) => call('POST', `/matches/${id}/payments`, body),
+    removePayment: (id, paymentId) => call('DELETE', `/matches/${id}/payments/${paymentId}`),
+    setWhatsApp: ({ whatsApp, ...rest }) => call('PUT', '/whatsapp', { enabled: whatsApp, ...rest }),
+    rates: () => call('GET', '/rates'),
+    rateDesk: () => call('GET', '/rates/desk'),
+    addRateSource: (body) => call('POST', '/rates/sources', body),
+    removeRateSource: (id) => call('DELETE', `/rates/sources/${id}`),
+    reportRates: (sourceId, rates) => call('POST', '/rates/reports', { sourceId, rates }),
+    confirmReport: (id) => call('POST', `/rates/reports/${id}/confirm`),
+    removeReport: (id) => call('DELETE', `/rates/reports/${id}`),
+    askForRates: () => call('POST', '/rates/ask'),
+    publishRates: (estimates, audience) => call('POST', '/rates/publish', { estimates, audience }),
+    messages: () => call('GET', '/messages'),
+    money: () => call('GET', '/money'),
+    sales: () => call('GET', '/my-sales'),
+    cancelMatch: (id) => call('POST', `/matches/${id}/cancel`),
+  };
+}
+
+export class SessionEnded extends Error {
+  constructor() { super('Your session ended. Log in again.'); }
+}

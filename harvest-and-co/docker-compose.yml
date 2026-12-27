@@ -1,0 +1,16 @@
+# The database for your laptop. For a real server see README.md: use a strong password there.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: isabgol
+      POSTGRES_USER: isabgol
+      POSTGRES_PASSWORD: only-for-this-laptop
+    ports: ["127.0.0.1:5433:5432"]
+    volumes: ["isabgol-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U isabgol"]
+      interval: 2s
+      retries: 30
+volumes:
+  isabgol-data:

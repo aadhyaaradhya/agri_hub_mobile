@@ -1,0 +1,10 @@
+bin/
+obj/
+api/data/
+node_modules/
+.expo/
+dist/
+.env
+.env.local
+owner-phone.txt
+NuGet.local.config

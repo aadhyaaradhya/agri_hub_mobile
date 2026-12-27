@@ -1,0 +1,109 @@
+using System.Security.Claims;
+using System.Text.RegularExpressions;
+
+namespace IsabgolBroker.Api;
+
+/// <summary>Checks, lookups and per-role views shared by the endpoints.</summary>
+public static class Helpers
+{
+    public static User NewUser(string phone, Role role, string? name, string? company, string? gstin, string? city, Guid? brokerId, AccountStatus status, bool whatsApp, string? language, bool dailyRate) => new()
+    {
+        Phone = phone, Roles = [role], Name = Clean(name), Company = Clean(company), Gstin = Gstin.Normalize(gstin),
+        City = Clean(city), BrokerId = brokerId, Status = status, WhatsApp = whatsApp, DailyRate = dailyRate,
+        Language = WhatsAppText.Languages.Contains(language) ? language! : "en",
+    };
+
+    // The signed-in user, only if approved. Everything past registration goes through this.
+    public static User? Actor(Store s, ClaimsPrincipal who)
+    {
+        var phone = PhoneOf(who);
+        return s.Users.Find(u => u.Phone == phone && u.Status == AccountStatus.Approved);
+    }
+
+    public static bool Manages(User me, User other) =>
+        other.BrokerId == me.Id || (me.Is(Role.SuperAdmin) && other.Is(Role.Broker) && other.Id != me.Id);
+
+    public static User? PartyFor(Store s, User broker, Guid? id, Role role) =>
+        s.Users.Find(u => u.Id == id && u.BrokerId == broker.Id && u.Is(role) && u.Status == AccountStatus.Approved);
+
+    public static MeView Me(Store s, string phone)
+    {
+        var u = s.Users.Find(x => x.Phone == phone);
+        if (u is null) return new MeView(phone, "new", [], null, null, null, null, null, null, null, false, null, false, null);
+        var broker = s.Users.Find(b => b.Id == u.BrokerId);
+        return new MeView(phone, Text(u.Status), u.Roles.Select(r => Text(r)), u.Name, u.Company, u.City, u.Gstin, broker?.Name, u.BrokerCode, u.Is(Role.Broker) ? Text(u.DealMode) : null, u.WhatsApp, u.Language, u.DailyRate, u.RejectReason);
+    }
+
+    public static PartyView PartyOf(User u) => new(u.Id, Text(u.Roles[0]), Text(u.Status), u.Name, u.Company, u.City, u.Gstin, u.Phone, u.CreatedAt);
+
+    public static BrokerOfferView ForBroker(Store s, Offer o)
+    {
+        var supplier = s.Users.First(u => u.Id == o.SupplierId);
+        return new(o.Id, o.SupplierId, supplier.Company, supplier.City, o.Grade.View(), o.QuantityKg, s.BookedKg(o), o.AskingPricePerKg, o.NegotiatedPricePerKg, o.Note, o.Open, o.CreatedAt);
+    }
+
+    public static SupplierOfferView ForSupplier(Store s, Offer o) => new(o.Id, o.Grade.View(), o.QuantityKg, s.BookedKg(o), o.AskingPricePerKg, o.Note, o.Open, o.CreatedAt);
+
+    public static BrokerInquiryView InquiryForBroker(Store s, Inquiry i)
+    {
+        var buyer = s.Users.First(u => u.Id == i.BuyerId);
+        return new(i.Id, i.BuyerId, buyer.Company, buyer.City, i.Grade.View(), i.QuantityKg, s.BookedKg(i), i.Note, i.Open, i.CreatedAt);
+    }
+
+    public static BuyerInquiryView InquiryForBuyer(Store s, Inquiry i) => new(i.Id, i.Grade.View(), i.QuantityKg, s.BookedKg(i), i.Note, i.Open, i.CreatedAt);
+
+    public static string? CompanyError(Store s, string? name, string? company, string? gstin, string? city, Guid? except)
+    {
+        if (Clean(name) == "") return "Enter the contact person's name.";
+        if (Clean(company) == "") return "Enter the company name.";
+        if (Clean(city) == "") return "Enter the city.";
+        if (new[] { name, company, city }.Any(x => x!.Length > 100)) return "Keep each field under 100 characters.";
+        var number = Gstin.Normalize(gstin);
+        if (!Gstin.IsValid(number)) return "That GST number isn't valid. Check all 15 characters.";
+        // Does not say who holds it: that would reveal another broker's client.
+        return s.Users.Exists(u => u.Gstin == number && u.Id != except && u.Status != AccountStatus.Deleted) ? "This GST number is already registered." : null;
+    }
+
+    public static string? QuantityError(long kg) => kg is < 1 or > 10_000_000 ? "Enter a quantity between 1 kg and 10,000 tons." : null;
+    public static bool ValidPrice(decimal price) => price is > 0 and <= 100_000 && decimal.Round(price, 2) == price;
+
+    public static string NewBrokerCode(Store s) => NewCode(6, code => s.Users.Exists(u => u.BrokerCode == code));
+
+    public static string NewCode(int length, Func<string, bool> taken)
+    {
+        const string letters = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O or 1/I/L
+        string code;
+        do code = System.Security.Cryptography.RandomNumberGenerator.GetString(letters, length);
+        while (taken(code));
+        return code;
+    }
+
+    /// <summary>When a lot or inquiry closes, matches still being worked on end. Booked ones stand.</summary>
+    public static void CancelUnbooked(Store s, Func<Match, bool> which)
+    {
+        foreach (var m in s.Matches.Where(which).Where(m => m.Status is MatchStatus.Matched or MatchStatus.SampleSent or MatchStatus.Approved))
+        {
+            m.Status = MatchStatus.Cancelled;
+            Notify.Ended(s, m, wasBooked: false);
+        }
+    }
+
+    public static Role? ParseRole(string? value, params Role[] allowed) =>
+        allowed.Cast<Role?>().FirstOrDefault(r => Text(r!.Value) == value);
+
+    public static string Text(Enum value) => value.ToString().ToLowerInvariant();
+    public static string Clean(string? value) => (value ?? "").Trim();
+    public static string? NullIfEmpty(string? value) => Clean(value) is { Length: > 0 } text ? text : null;
+    public static string PhoneOf(ClaimsPrincipal who) => who.FindFirstValue("phone")!;
+
+    public static string? Phone(string? value)
+    {
+        var digits = Regex.Replace(value ?? "", @"[\s-]", "");
+        if (digits.StartsWith("+91")) digits = digits[3..];
+        return Regex.IsMatch(digits, "^[6-9][0-9]{9}$") ? digits : null;
+    }
+
+    public static IResult Problem(string message, int status = 400) => Results.Json(new { message }, statusCode: status);
+    public static IResult Forbidden() => Problem("Your account can't do that.", 403);
+    public static IResult NotFound() => Problem("Not found.", 404);
+}

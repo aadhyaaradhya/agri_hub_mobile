@@ -1,0 +1,529 @@
+{
+ "templates": {
+  "account_waiting": {
+   "vars": [
+    "Ramesh",
+    "Kesar Traders",
+    "Nehal"
+   ],
+   "buttons": [],
+   "en": "Hello {{1}}, we have your details for {{2}}. {{3}} will check them, and you will get a message here.",
+   "gu": "નમસ્તે {{1}}, {{2}} ની વિગતો મળી ગઈ છે. {{3}} તપાસ કરશે અને તમને અહીં જ મેસેજ મળશે.",
+   "hi": "नमस्ते {{1}}, {{2}} की जानकारी मिल गई है। {{3}} जाँच करेंगे और आपको यहीं मैसेज मिलेगा।"
+  },
+  "approval_needed": {
+   "vars": [
+    "Kesar Traders",
+    "Unjha"
+   ],
+   "buttons": [],
+   "en": "New request: {{1}} from {{2}} wants to join. Check the GST number and approve it in the app.",
+   "gu": "નવી અરજી: {{1}}, {{2}} જોડાવા માંગે છે. એપમાં GST નંબર તપાસીને મંજૂરી આપો.",
+   "hi": "नया अनुरोध: {{1}}, {{2}} जुड़ना चाहते हैं। ऐप में GST नंबर जाँचकर मंज़ूरी दें।"
+  },
+  "account_approved": {
+   "vars": [
+    "Ramesh",
+    "Nehal"
+   ],
+   "buttons": [],
+   "en": "Good news {{1}}, {{2}} has approved your account. Open the app and log in with this mobile number to start.",
+   "gu": "ખુશખબર {{1}}, {{2}} એ તમારું ખાતું મંજૂર કર્યું છે. શરૂ કરવા માટે એપ ખોલો અને આ જ મોબાઇલ નંબરથી લોગિન કરો.",
+   "hi": "खुशखबरी {{1}}, {{2}} ने आपका खाता मंज़ूर कर दिया है। शुरू करने के लिए ऐप खोलें और इसी मोबाइल नंबर से लॉगिन करें।"
+  },
+  "account_rejected": {
+   "vars": [
+    "Ramesh",
+    "Wrong company name"
+   ],
+   "buttons": [],
+   "en": "Hello {{1}}, your request could not be approved. Reason: {{2}}. Please correct your details in the app and send them again.",
+   "gu": "નમસ્તે {{1}}, તમારી અરજી મંજૂર થઈ શકી નથી. કારણ: {{2}}. એપમાં વિગતો સુધારીને ફરી મોકલો.",
+   "hi": "नमस्ते {{1}}, आपका अनुरोध मंज़ूर नहीं हो सका। कारण: {{2}}। ऐप में जानकारी सुधारकर फिर से भेजें।"
+  },
+  "account_added": {
+   "vars": [
+    "Ramesh",
+    "Nehal",
+    "Kesar Traders"
+   ],
+   "buttons": [],
+   "en": "Hello {{1}}, {{2}} has added {{3}} to the isabgol app. Log in with this mobile number, no registration needed.",
+   "gu": "નમસ્તે {{1}}, {{2}} એ {{3}} ને ઇસબગોલ એપમાં ઉમેર્યું છે. આ જ મોબાઇલ નંબરથી લોગિન કરો, રજીસ્ટ્રેશનની જરૂર નથી.",
+   "hi": "नमस्ते {{1}}, {{2}} ने {{3}} को ईसबगोल ऐप में जोड़ा है। इसी मोबाइल नंबर से लॉगिन करें, रजिस्ट्रेशन की ज़रूरत नहीं है।"
+  },
+  "supply_noted": {
+   "vars": [
+    "Ramesh",
+    "Husk 98%",
+    "10 tons"
+   ],
+   "buttons": [],
+   "en": "Hello {{1}}, your lot is listed: {{2}}, {{3}}. We will message you when a sample is needed.",
+   "gu": "નમસ્તે {{1}}, તમારો માલ નોંધાઈ ગયો છે: {{2}}, {{3}}. સેમ્પલની જરૂર પડશે ત્યારે અમે મેસેજ કરીશું.",
+   "hi": "नमस्ते {{1}}, आपका माल दर्ज हो गया है: {{2}}, {{3}}। सैंपल की ज़रूरत होने पर हम मैसेज करेंगे।"
+  },
+  "demand_noted": {
+   "vars": [
+    "Ramesh",
+    "Husk 98%",
+    "10 tons"
+   ],
+   "buttons": [],
+   "en": "Hello {{1}}, your requirement is noted: {{2}}, {{3}}. We will message you when a suitable lot is found.",
+   "gu": "નમસ્તે {{1}}, તમારી જરૂરિયાત નોંધાઈ ગઈ છે: {{2}}, {{3}}. યોગ્ય માલ મળશે ત્યારે અમે મેસેજ કરીશું.",
+   "hi": "नमस्ते {{1}}, आपकी ज़रूरत दर्ज हो गई है: {{2}}, {{3}}। सही माल मिलने पर हम मैसेज करेंगे।"
+  },
+  "new_supply": {
+   "vars": [
+    "Kesar Traders",
+    "Husk 98%",
+    "10 tons"
+   ],
+   "buttons": [],
+   "en": "New supply: {{1}} has added {{2}}, {{3}}. See it in the app.",
+   "gu": "નવો માલ: {{1}} એ {{2}}, {{3}} ઉમેર્યો છે. એપમાં જુઓ.",
+   "hi": "नया माल: {{1}} ने {{2}}, {{3}} जोड़ा है। ऐप में देखें।"
+  },
+  "new_demand": {
+   "vars": [
+    "Sarita Foods",
+    "Husk 98%",
+    "10 tons"
+   ],
+   "buttons": [],
+   "en": "New inquiry: {{1}} needs {{2}}, {{3}}. Open the app to find a match.",
+   "gu": "નવી પૂછપરછ: {{1}} ને {{2}}, {{3}} જોઈએ છે. મેળ શોધવા એપ ખોલો.",
+   "hi": "नई पूछताछ: {{1}} को {{2}}, {{3}} चाहिए। मैच ढूँढने के लिए ऐप खोलें।"
+  },
+  "sample_needed": {
+   "vars": [
+    "Ramesh",
+    "Husk 98%",
+    "10 tons",
+    "Nehal"
+   ],
+   "buttons": [
+    "sent"
+   ],
+   "en": "Hello {{1}}, please send a sample of your lot, {{2}}, {{3}}, to {{4}}. Tap the button once it is sent.",
+   "gu": "નમસ્તે {{1}}, તમારા માલ {{2}}, {{3}} નું સેમ્પલ {{4}} ને મોકલશો. મોકલ્યા પછી નીચેનું બટન દબાવો.",
+   "hi": "नमस्ते {{1}}, अपने माल {{2}}, {{3}} का सैंपल {{4}} को भेजें। भेजने के बाद नीचे का बटन दबाएँ।"
+  },
+  "sample_coming": {
+   "vars": [
+    "Kesar Traders",
+    "Husk 98%"
+   ],
+   "buttons": [],
+   "en": "Sample on its way: {{1}} has sent a sample of {{2}}. Mark it in the app when it arrives.",
+   "gu": "સેમ્પલ આવી રહ્યું છે: {{1}} એ {{2}} નું સેમ્પલ મોકલ્યું છે. મળે ત્યારે એપમાં નોંધો.",
+   "hi": "सैंपल आ रहा है: {{1}} ने {{2}} का सैंपल भेजा है। मिलने पर ऐप में दर्ज करें।"
+  },
+  "sample_sent": {
+   "vars": [
+    "Ramesh",
+    "K7QM",
+    "Husk 98%",
+    "10 tons",
+    "DTDC 5521"
+   ],
+   "buttons": [
+    "approve",
+    "reject"
+   ],
+   "en": "Hello {{1}}, sample {{2}} is on its way to you: {{3}}, for {{4}}. Sent by: {{5}}. Once you have checked it, tap your answer below.",
+   "gu": "નમસ્તે {{1}}, સેમ્પલ {{2}} તમને મોકલ્યું છે: {{3}}, {{4}} માટે. મોકલવાની વિગત: {{5}}. તપાસ્યા પછી નીચે જવાબ આપો.",
+   "hi": "नमस्ते {{1}}, सैंपल {{2}} आपको भेजा गया है: {{3}}, {{4}} के लिए। भेजने की जानकारी: {{5}}। जाँचने के बाद नीचे जवाब दें।"
+  },
+  "sample_approved": {
+   "vars": [
+    "Sarita Foods",
+    "K7QM",
+    "Husk 98%"
+   ],
+   "buttons": [],
+   "en": "Sample approved: {{1}} likes sample {{2}}, {{3}}. Open the app to agree the price.",
+   "gu": "સેમ્પલ પાસ: {{1}} ને સેમ્પલ {{2}}, {{3}} પસંદ આવ્યું છે. ભાવ નક્કી કરવા એપ ખોલો.",
+   "hi": "सैंपल पास: {{1}} को सैंपल {{2}}, {{3}} पसंद आया है। भाव तय करने के लिए ऐप खोलें।"
+  },
+  "sample_rejected": {
+   "vars": [
+    "Sarita Foods",
+    "K7QM",
+    "Husk 98%"
+   ],
+   "buttons": [],
+   "en": "Sample rejected: {{1}} did not approve sample {{2}}, {{3}}. Open the app to try another lot.",
+   "gu": "સેમ્પલ નાપાસ: {{1}} ને સેમ્પલ {{2}}, {{3}} પસંદ નથી આવ્યું. બીજો માલ બતાવવા એપ ખોલો.",
+   "hi": "सैंपल नापास: {{1}} को सैंपल {{2}}, {{3}} पसंद नहीं आया। दूसरा माल दिखाने के लिए ऐप खोलें।"
+  },
+  "price_quote": {
+   "vars": [
+    "Ramesh",
+    "Husk 98%",
+    "10 tons",
+    "₹534",
+    "₹53,40,000",
+    "28 Dec, 11:30"
+   ],
+   "buttons": [
+    "accept",
+    "callme",
+    "decline"
+   ],
+   "en": "Hello {{1}}, your price for {{2}}, {{3}}, is {{4}} per kg. Total {{5}} before GST. The price holds until {{6}}. Tap your answer below.",
+   "gu": "નમસ્તે {{1}}, {{2}}, {{3}} માટે તમારો ભાવ {{4}} પ્રતિ કિલો છે. કુલ {{5}}, GST અલગ. આ ભાવ {{6}} સુધી માન્ય છે. નીચે જવાબ આપો.",
+   "hi": "नमस्ते {{1}}, {{2}}, {{3}} के लिए आपका भाव {{4}} प्रति किलो है। कुल {{5}}, GST अलग। यह भाव {{6}} तक मान्य है। नीचे जवाब दें।"
+  },
+  "price_accepted": {
+   "vars": [
+    "Sarita Foods",
+    "₹534",
+    "Husk 98%",
+    "10 tons"
+   ],
+   "buttons": [],
+   "en": "Price accepted: {{1}} agrees to {{2}} per kg for {{3}}, {{4}}. Open the app to book the deal.",
+   "gu": "ભાવ મંજૂર: {{1}} એ {{3}}, {{4}} માટે {{2}} પ્રતિ કિલો ભાવ સ્વીકાર્યો છે. સોદો બુક કરવા એપ ખોલો.",
+   "hi": "भाव मंज़ूर: {{1}} ने {{3}}, {{4}} के लिए {{2}} प्रति किलो का भाव मान लिया है। सौदा बुक करने के लिए ऐप खोलें।"
+  },
+  "price_declined": {
+   "vars": [
+    "Sarita Foods",
+    "₹534",
+    "Husk 98%",
+    "10 tons"
+   ],
+   "buttons": [],
+   "en": "Price declined: {{1}} did not accept {{2}} per kg for {{3}}, {{4}}. You can send a new quote from the app.",
+   "gu": "ભાવ નામંજૂર: {{1}} એ {{3}}, {{4}} માટે {{2}} પ્રતિ કિલો ભાવ સ્વીકાર્યો નથી. એપમાંથી નવો ભાવ મોકલી શકો છો.",
+   "hi": "भाव नामंज़ूर: {{1}} ने {{3}}, {{4}} के लिए {{2}} प्रति किलो का भाव नहीं माना। ऐप से नया भाव भेज सकते हैं।"
+  },
+  "price_call": {
+   "vars": [
+    "Sarita Foods",
+    "9800000004",
+    "Husk 98%",
+    "10 tons"
+   ],
+   "buttons": [],
+   "en": "Call requested: {{1}} wants to talk about the price. Number: {{2}}. It is for {{3}}, {{4}} in your app.",
+   "gu": "ફોન કરો: {{1}} ભાવ વિશે વાત કરવા માંગે છે. નંબર: {{2}}. માલ: {{3}}, {{4}}, વિગત એપમાં છે.",
+   "hi": "फ़ोन करें: {{1}} भाव के बारे में बात करना चाहते हैं। नंबर: {{2}}। माल: {{3}}, {{4}}, जानकारी ऐप में है।"
+  },
+  "order_booked": {
+   "vars": [
+    "Ramesh",
+    "Husk 98%",
+    "10 tons"
+   ],
+   "buttons": [],
+   "en": "Hello {{1}}, your order is booked: {{2}}, {{3}}. We will message you when it is dispatched.",
+   "gu": "નમસ્તે {{1}}, તમારો ઓર્ડર બુક થઈ ગયો છે: {{2}}, {{3}}. માલ રવાના થશે ત્યારે અમે મેસેજ કરીશું.",
+   "hi": "नमस्ते {{1}}, आपका ऑर्डर बुक हो गया है: {{2}}, {{3}}। माल रवाना होने पर हम मैसेज करेंगे।"
+  },
+  "lot_booked": {
+   "vars": [
+    "Ramesh",
+    "Husk 98%",
+    "10 tons"
+   ],
+   "buttons": [],
+   "en": "Hello {{1}}, from your lot of {{2}}, {{3}} is booked. Please keep it ready for dispatch.",
+   "gu": "નમસ્તે {{1}}, તમારા {{2}} માલમાંથી {{3}} બુક થયો છે. રવાના કરવા માટે તૈયાર રાખશો.",
+   "hi": "नमस्ते {{1}}, आपके {{2}} माल में से {{3}} बुक हो गया है। रवाना करने के लिए तैयार रखें।"
+  },
+  "goods_dispatched": {
+   "vars": [
+    "Ramesh",
+    "Husk 98%",
+    "10 tons",
+    "GJ 02 AB 1234"
+   ],
+   "buttons": [],
+   "en": "Hello {{1}}, your order is on the way: {{2}}, {{3}}. Transport: {{4}}. We will confirm once it is delivered.",
+   "gu": "નમસ્તે {{1}}, તમારો માલ રવાના થઈ ગયો છે: {{2}}, {{3}}. ટ્રાન્સપોર્ટ: {{4}}. પહોંચ્યા પછી અમે જાણ કરીશું.",
+   "hi": "नमस्ते {{1}}, आपका माल रवाना हो गया है: {{2}}, {{3}}। ट्रांसपोर्ट: {{4}}। पहुँचने पर हम सूचना देंगे।"
+  },
+  "goods_delivered": {
+   "vars": [
+    "Ramesh",
+    "Husk 98%",
+    "10 tons",
+    "11 Jan"
+   ],
+   "buttons": [],
+   "en": "Hello {{1}}, your order is delivered: {{2}}, {{3}}. Payment is due on {{4}}. Thank you for your business.",
+   "gu": "નમસ્તે {{1}}, તમારો માલ પહોંચી ગયો છે: {{2}}, {{3}}. ચુકવણીની તારીખ {{4}} છે. તમારો આભાર.",
+   "hi": "नमस्ते {{1}}, आपका माल पहुँच गया है: {{2}}, {{3}}। भुगतान की तारीख {{4}} है। आपका धन्यवाद।"
+  },
+  "goods_delivered_paid": {
+   "vars": [
+    "Ramesh",
+    "Husk 98%",
+    "10 tons"
+   ],
+   "buttons": [],
+   "en": "Hello {{1}}, your order is delivered: {{2}}, {{3}}. Your payment is complete. Thank you for your business.",
+   "gu": "નમસ્તે {{1}}, તમારો માલ પહોંચી ગયો છે: {{2}}, {{3}}. ચુકવણી પૂરી થઈ ગઈ છે. તમારો આભાર.",
+   "hi": "नमस्ते {{1}}, आपका माल पहुँच गया है: {{2}}, {{3}}। भुगतान पूरा हो गया है। आपका धन्यवाद।"
+  },
+  "lot_delivered": {
+   "vars": [
+    "Ramesh",
+    "Husk 98%",
+    "10 tons",
+    "11 Jan"
+   ],
+   "buttons": [],
+   "en": "Hello {{1}}, your goods have reached the buyer: {{2}}, {{3}}. Your payment is due on {{4}}. We will message you when it is sent.",
+   "gu": "નમસ્તે {{1}}, તમારો માલ ખરીદનારને પહોંચી ગયો છે: {{2}}, {{3}}. તમારી ચુકવણીની તારીખ {{4}} છે. રકમ મોકલીશું ત્યારે મેસેજ કરીશું.",
+   "hi": "नमस्ते {{1}}, आपका माल खरीदार तक पहुँच गया है: {{2}}, {{3}}। आपके भुगतान की तारीख {{4}} है। भुगतान भेजने पर हम मैसेज करेंगे।"
+  },
+  "payment_received": {
+   "vars": [
+    "Ramesh",
+    "Husk 98%",
+    "10 tons"
+   ],
+   "buttons": [],
+   "en": "Hello {{1}}, we have received your payment for {{2}}, {{3}}. Thank you for paying.",
+   "gu": "નમસ્તે {{1}}, {{2}}, {{3}} માટે તમારી ચુકવણી મળી ગઈ છે. તમારો આભાર.",
+   "hi": "नमस्ते {{1}}, {{2}}, {{3}} के लिए आपका भुगतान मिल गया है। आपका धन्यवाद।"
+  },
+  "payment_sent": {
+   "vars": [
+    "Ramesh",
+    "Nehal",
+    "Husk 98%",
+    "10 tons"
+   ],
+   "buttons": [],
+   "en": "Hello {{1}}, {{2}} has sent you a payment for {{3}}, {{4}}. Please check your bank account.",
+   "gu": "નમસ્તે {{1}}, {{2}} એ {{3}}, {{4}} માટે તમને ચુકવણી મોકલી છે. તમારું બેંક ખાતું તપાસી લેશો.",
+   "hi": "नमस्ते {{1}}, {{2}} ने {{3}}, {{4}} के लिए आपको भुगतान भेजा है। अपना बैंक खाता जाँच लें।"
+  },
+  "payment_due": {
+   "vars": [
+    "Ramesh",
+    "Husk 98%",
+    "10 tons",
+    "11 Jan"
+   ],
+   "buttons": [],
+   "en": "Hello {{1}}, payment for {{2}}, {{3}}, is due on {{4}}. Please let us know once it is done.",
+   "gu": "નમસ્તે {{1}}, {{2}}, {{3}} ની ચુકવણીની તારીખ {{4}} છે. ચુકવણી કરીને જાણ કરશો.",
+   "hi": "नमस्ते {{1}}, {{2}}, {{3}} के भुगतान की तारीख {{4}} है। भुगतान करके सूचना दें।"
+  },
+  "payment_due_amount": {
+   "vars": [
+    "Ramesh",
+    "₹5,36,000",
+    "Husk 98%",
+    "10 tons",
+    "11 Jan"
+   ],
+   "buttons": [],
+   "en": "Hello {{1}}, {{2}} is pending for {{3}}, {{4}}. The due date is {{5}}. Please let us know once it is done.",
+   "gu": "નમસ્તે {{1}}, {{3}}, {{4}} ના {{2}} ચૂકવવાના બાકી છે. ચુકવણીની તારીખ {{5}} છે. ચુકવણી કરીને જાણ કરશો.",
+   "hi": "नमस्ते {{1}}, {{3}}, {{4}} के {{2}} का भुगतान बाकी है। भुगतान की तारीख {{5}} है। भुगतान करके सूचना दें।"
+  },
+  "pay_supplier": {
+   "vars": [
+    "Kesar Traders",
+    "₹10,88,000",
+    "27 Dec",
+    "Husk 98%"
+   ],
+   "buttons": [],
+   "en": "Payment to make: {{1}} is owed {{2}}, due on {{3}}, for {{4}}. Record it in the app once it is paid.",
+   "gu": "ચુકવણી કરવાની છે: {{1}} ને {{2}}, તારીખ {{3}}, માલ {{4}}. ચૂકવ્યા પછી એપમાં નોંધો.",
+   "hi": "भुगतान करना है: {{1}} को {{2}}, तारीख {{3}}, माल {{4}}। भुगतान के बाद ऐप में दर्ज करें।"
+  },
+  "order_ended": {
+   "vars": [
+    "Ramesh",
+    "Husk 98%",
+    "10 tons"
+   ],
+   "buttons": [],
+   "en": "Hello {{1}}, this offer is no longer available: {{2}}, {{3}}. Your requirement stays open and we will look for another lot.",
+   "gu": "નમસ્તે {{1}}, આ માલ હવે ઉપલબ્ધ નથી: {{2}}, {{3}}. તમારી જરૂરિયાત ચાલુ છે અને અમે બીજો માલ શોધીશું.",
+   "hi": "नमस्ते {{1}}, यह माल अब उपलब्ध नहीं है: {{2}}, {{3}}। आपकी ज़रूरत दर्ज है और हम दूसरा माल ढूँढेंगे।"
+  },
+  "lot_freed": {
+   "vars": [
+    "Ramesh",
+    "Husk 98%",
+    "10 tons"
+   ],
+   "buttons": [],
+   "en": "Hello {{1}}, this booking is cancelled: {{2}}, {{3}}. Your lot is open for sale again.",
+   "gu": "નમસ્તે {{1}}, આ બુકિંગ રદ થયું છે: {{2}}, {{3}}. તમારો માલ ફરી વેચાણ માટે ખુલ્લો છે.",
+   "hi": "नमस्ते {{1}}, यह बुकिंग रद्द हो गई है: {{2}}, {{3}}। आपका माल फिर से बिक्री के लिए खुला है।"
+  },
+  "rate_ask": {
+   "vars": [
+    "Ramesh",
+    "Nehal"
+   ],
+   "buttons": [],
+   "en": "Hello {{1}}, what is your husk rate per kg today? Reply to {{2}} with purity and rate, like this: 98 520, 95 505. Your name is never shared.",
+   "gu": "નમસ્તે {{1}}, આજે ભૂસીનો પ્રતિ કિલો ભાવ શું છે? {{2}} ને શુદ્ધતા અને ભાવ આ રીતે મોકલો: 98 520, 95 505. તમારું નામ કોઈને જણાવવામાં આવતું નથી.",
+   "hi": "नमस्ते {{1}}, आज भूसी का प्रति किलो भाव क्या है? {{2}} को शुद्धता और भाव इस तरह भेजें: 98 520, 95 505। आपका नाम किसी को नहीं बताया जाता।"
+  },
+  "daily_rate": {
+   "vars": [
+    "27 Dec",
+    "Husk 98% ₹515-528 | Husk 95% ₹498-506",
+    "Nehal"
+   ],
+   "buttons": [],
+   "en": "Isabgol rate for {{1}}, per kg: {{2}}. Published by {{3}}. Reply RATE any time to see it again, or STOP to end these messages.",
+   "gu": "ઇસબગોલનો ભાવ, {{1}}, પ્રતિ કિલો: {{2}}. પ્રકાશક: {{3}}. ફરી જોવા ગમે ત્યારે RATE લખો, અને મેસેજ બંધ કરવા STOP લખો.",
+   "hi": "ईसबगोल का भाव, {{1}}, प्रति किलो: {{2}}। प्रकाशक: {{3}}। फिर से देखने के लिए कभी भी RATE लिखें, और मैसेज बंद करने के लिए STOP लिखें।"
+  }
+ },
+ "buttons": {
+  "sent": {
+   "en": "I have sent it",
+   "gu": "મોકલી દીધું",
+   "hi": "भेज दिया"
+  },
+  "approve": {
+   "en": "Approve",
+   "gu": "પસંદ છે",
+   "hi": "पसंद है"
+  },
+  "reject": {
+   "en": "Reject",
+   "gu": "પસંદ નથી",
+   "hi": "पसंद नहीं"
+  },
+  "accept": {
+   "en": "Accept price",
+   "gu": "ભાવ મંજૂર",
+   "hi": "भाव मंज़ूर"
+  },
+  "callme": {
+   "en": "Call me",
+   "gu": "ફોન કરો",
+   "hi": "फ़ोन करें"
+  },
+  "decline": {
+   "en": "Decline",
+   "gu": "નામંજૂર",
+   "hi": "नामंज़ूर"
+  }
+ },
+ "replies": {
+  "done": {
+   "en": "Thank you, your answer is saved.",
+   "gu": "આભાર, તમારો જવાબ નોંધાઈ ગયો છે.",
+   "hi": "धन्यवाद, आपका जवाब दर्ज हो गया है।"
+  },
+  "late": {
+   "en": "This is already answered or no longer open. Please see the app, or call us.",
+   "gu": "આનો જવાબ અપાઈ ગયો છે અથવા હવે ચાલુ નથી. એપમાં જુઓ અથવા અમને ફોન કરો.",
+   "hi": "इसका जवाब दिया जा चुका है या यह अब खुला नहीं है। ऐप में देखें या हमें फ़ोन करें।"
+  },
+  "stopped": {
+   "en": "You will not get any more WhatsApp messages from us. Send START to turn them on again.",
+   "gu": "હવે તમને WhatsApp પર મેસેજ નહીં મળે. ફરી ચાલુ કરવા START મોકલો.",
+   "hi": "अब आपको WhatsApp पर मैसेज नहीं मिलेंगे। फिर से चालू करने के लिए START भेजें।"
+  },
+  "started": {
+   "en": "WhatsApp messages are on.",
+   "gu": "WhatsApp મેસેજ ચાલુ થઈ ગયા છે.",
+   "hi": "WhatsApp मैसेज चालू हो गए हैं।"
+  },
+  "help": {
+   "en": "Please use the buttons on our messages, or open the app: {0}\nSend STOP to stop these messages.",
+   "gu": "અમારા મેસેજના બટનથી જવાબ આપો અથવા એપ ખોલો: {0}\nમેસેજ બંધ કરવા STOP મોકલો.",
+   "hi": "हमारे मैसेज के बटन से जवाब दें या ऐप खोलें: {0}\nमैसेज बंद करने के लिए STOP भेजें।"
+  },
+  "welcome": {
+   "en": "Welcome. To join, install the app: {0}\nLog in with this mobile number, choose if you sell or buy, and enter your GST number and broker code {1}.",
+   "gu": "સ્વાગત છે. જોડાવા માટે એપ ઇન્સ્ટોલ કરો: {0}\nઆ જ મોબાઇલ નંબરથી લોગિન કરો, તમે વેચો છો કે ખરીદો છો તે પસંદ કરો, પછી GST નંબર અને બ્રોકર કોડ {1} લખો.",
+   "hi": "स्वागत है। जुड़ने के लिए ऐप इंस्टॉल करें: {0}\nइसी मोबाइल नंबर से लॉगिन करें, आप बेचते हैं या खरीदते हैं चुनें, फिर GST नंबर और ब्रोकर कोड {1} लिखें।"
+  },
+  "rate_saved": {
+   "en": "Thank you. Saved for today: {0}. If something is wrong, send it again.",
+   "gu": "આભાર. આજનો ભાવ નોંધાયો: {0}. કંઈ ખોટું હોય તો ફરી મોકલો.",
+   "hi": "धन्यवाद। आज का भाव दर्ज हुआ: {0}। कुछ गलत हो तो फिर से भेजें।"
+  },
+  "rate_unclear": {
+   "en": "We could not read that. Send purity and rate per kg, like this: 98 520, 95 505. For powder or seed: powder 95 540, seed 140.",
+   "gu": "ભાવ સમજાયો નથી. શુદ્ધતા અને પ્રતિ કિલો ભાવ આ રીતે મોકલો: 98 520, 95 505. પાવડર કે દાણા માટે: પાવડર 95 540, દાણા 140.",
+   "hi": "भाव समझ नहीं आया। शुद्धता और प्रति किलो भाव इस तरह भेजें: 98 520, 95 505। पाउडर या दाने के लिए: पाउडर 95 540, दाना 140।"
+  },
+  "rate_card": {
+   "en": "Isabgol rate, {0}, per kg\n{1}\nPublished by {2}",
+   "gu": "ઇસબગોલનો ભાવ, {0}, પ્રતિ કિલો\n{1}\nપ્રકાશક: {2}",
+   "hi": "ईसबगोल का भाव, {0}, प्रति किलो\n{1}\nप्रकाशक: {2}"
+  },
+  "rate_none": {
+   "en": "No rate has been published yet. Please try again later.",
+   "gu": "હજી ભાવ જાહેર થયો નથી. થોડી વાર પછી ફરી પૂછશો.",
+   "hi": "अभी भाव जारी नहीं हुआ है। थोड़ी देर बाद फिर पूछें।"
+  }
+ },
+ "words": {
+  "husk": {
+   "en": "Husk",
+   "gu": "ભૂસી",
+   "hi": "भूसी"
+  },
+  "powder": {
+   "en": "Powder",
+   "gu": "પાવડર",
+   "hi": "पाउडर"
+  },
+  "seed": {
+   "en": "Seed",
+   "gu": "દાણા",
+   "hi": "दाना"
+  },
+  "khakha": {
+   "en": "Khakha",
+   "gu": "ખાખા",
+   "hi": "खाखा"
+  },
+  "mesh": {
+   "en": "mesh",
+   "gu": "મેશ",
+   "hi": "मेश"
+  },
+  "kg": {
+   "en": "kg",
+   "gu": "કિલો",
+   "hi": "किलो"
+  },
+  "ton": {
+   "en": "ton",
+   "gu": "ટન",
+   "hi": "टन"
+  },
+  "tons": {
+   "en": "tons",
+   "gu": "ટન",
+   "hi": "टन"
+  },
+  "brokerage": {
+   "en": "brokerage",
+   "gu": "દલાલી",
+   "hi": "दलाली"
+  },
+  "notgiven": {
+   "en": "not given",
+   "gu": "આપેલ નથી",
+   "hi": "नहीं दी गई"
+  },
+  "estimate": {
+   "en": "estimate",
+   "gu": "અંદાજ",
+   "hi": "अनुमान"
+  }
+ }
+}

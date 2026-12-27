@@ -1,0 +1,240 @@
+export type Role = 'superadmin' | 'broker' | 'supplier' | 'buyer';
+export type Status = 'new' | 'pending' | 'approved' | 'rejected';
+
+export type Me = {
+  phone: string;
+  status: Status;
+  roles: Role[];
+  name: string | null;
+  company: string | null;
+  city: string | null;
+  gstin: string | null;
+  brokerName: string | null;
+  brokerCode: string | null;
+  /** How a broker's new deals start. */
+  dealMode: DealMode | null;
+  whatsApp: boolean;
+  language: Language | null;
+  dailyRate: boolean;
+  rejectReason: string | null;
+};
+
+export type Person = {
+  id: string;
+  role: Role;
+  status: Status;
+  name: string;
+  company: string;
+  city: string;
+  gstin: string;
+  phone: string;
+  createdAt: string;
+};
+
+export type Product = 'husk' | 'powder' | 'seed' | 'khakha';
+/** Purity in percent. On an inquiry it is the lowest the buyer accepts. Mesh is for powder only. */
+export type Grade = { product: Product; purity: number | null; mesh: number | null };
+
+/** The optional fields arrive only when the person signed in is the broker. */
+export type Offer = {
+  id: string;
+  grade: Grade;
+  quantityKg: number;
+  bookedKg: number;
+  askingPricePerKg: number;
+  note: string | null;
+  open: boolean;
+  createdAt: string;
+  supplierId?: string;
+  supplierCompany?: string;
+  supplierCity?: string;
+  negotiatedPricePerKg?: number | null;
+};
+
+export type Inquiry = {
+  id: string;
+  grade: Grade;
+  quantityKg: number;
+  bookedKg: number;
+  note: string | null;
+  open: boolean;
+  createdAt: string;
+  buyerId?: string;
+  buyerCompany?: string;
+  buyerCity?: string;
+};
+
+export type GradeTotal = { product: Product; purity: number | null; supplyKg: number; demandKg: number };
+export type Market = { supplyKg: number; demandKg: number; grades: GradeTotal[] };
+
+export type Candidate = { offer: Offer; leftKg: number; fits: boolean; reason: string | null };
+
+export type SampleStatus = 'requested' | 'sent' | 'received';
+/** Broker: with the code buyers see. Supplier: with their lot, and no code. */
+export type Sample = {
+  id: string;
+  offerId: string;
+  status: SampleStatus;
+  requestedAt: string;
+  code?: string;
+  supplierCourier?: string | null;
+  grade?: Grade;
+  lotKg?: number;
+};
+
+export type MatchStatus = 'matched' | 'samplesent' | 'approved' | 'rejected' | 'booked' | 'cancelled';
+
+export type DealMode = 'trader' | 'broker';
+export type Side = 'buyer' | 'supplier';
+export type Terms = { kind: 'advance' | 'delivery' | 'days'; days: number };
+export type Payment = { id: string; side: Side; amount: number; paidOn: string; reference: string | null };
+export type QuoteAnswer = 'accepted' | 'declined' | 'callme';
+export type Quote = { quantityKg: number; pricePerKg: number; brokeragePerKg: number; total: number; status: 'sent' | QuoteAnswer; validUntil: string };
+
+/** What is agreed when booking. */
+export type Booking = {
+  quantityKg: number;
+  mode: DealMode;
+  buyPricePerKg: number;
+  sellPricePerKg: number;
+  buyerBrokeragePerKg: number;
+  supplierBrokeragePerKg: number;
+  gstPercent: number;
+  brokerageGstPercent: number;
+  buyerTerms: Terms;
+  supplierTerms: Terms;
+};
+export type GoodsStage = 'booked' | 'dispatched' | 'delivered';
+export type BrokerDeal = Omit<Booking, 'quantityKg'> & {
+  stage: GoodsStage | 'closed';
+  buyerTotal: number;
+  supplierTotal: number;
+  earning: number;
+  buyerPaid: number;
+  supplierPaid: number;
+  buyerDueOn: string | null;
+  supplierDueOn: string | null;
+  bookedOn: string;
+  dispatchedOn: string | null;
+  deliveredOn: string | null;
+  transport: string | null;
+  payments: Payment[];
+};
+/** Amounts are null when the price was agreed by phone. */
+export type BuyerDeal = { stage: GoodsStage; paid: boolean; dueOn: string | null; transport: string | null; total: number | null; paidAmount: number | null };
+/** Never carries an amount. */
+export type Sale = { id: string; offerId: string; grade: Grade; quantityKg: number; stage: GoodsStage; paid: boolean; dueOn: string | null };
+export type Money = { heldForSuppliers: number; toReceive: number; receiveOverdue: number; toPay: number; payOverdue: number; earnedOnClosed: number; earningOnRunning: number };
+
+type MatchBase = { quote: Quote | null;  id: string; inquiryId: string; grade: Grade; quantityKg: number; status: MatchStatus; courier: string | null; feedback: string | null };
+export type BrokerMatch = MatchBase & {
+  offerId: string;
+  supplierCompany: string;
+  buyerCompany: string;
+  wantedGrade: Grade;
+  pricePerKg: number;
+  sample: Sample | null;
+  /** False when the buyer didn't need one. */
+  sampleSent: boolean;
+  supplierId: string;
+  buyerId: string;
+  deal: BrokerDeal | null;
+  createdAt: string;
+};
+/** What a buyer gets: a sample code, never the supplier. */
+export type BuyerMatch = MatchBase & { code: string | null; sentAt: string; deal: BuyerDeal | null };
+
+export type Language = 'en' | 'gu' | 'hi';
+/** Whether someone agreed to WhatsApp messages, and in which language. */
+export type Contact = { whatsApp: boolean; language: Language; dailyRate: boolean };
+
+/** Sources is 0 for the broker's own estimate. */
+export type RateLine = { product: Product; purity: number | null; low: number; middle: number; high: number; sources: number };
+export type RateCard = { date: string; lines: RateLine[]; publishedAt: string };
+export type Audience = 'everyone' | 'suppliers' | 'broker';
+export type RateSource = { id: string; name: string; phone: string | null; whatsApp: boolean; language: Language };
+export type RateReport = { id: string; sourceId: string; product: Product; purity: number | null; pricePerKg: number; counted: boolean };
+export type RateInput = { grade: Grade; pricePerKg: number };
+/** For the broker only, while preparing today's rate. */
+export type RateDesk = {
+  today: string;
+  sourcesNeeded: number;
+  sources: RateSource[];
+  reports: RateReport[];
+  ready: RateLine[];
+  tooFew: RateLine[];
+  published: boolean;
+  audience: Audience | null;
+  subscribers: number;
+};
+
+export type Message = {
+  id: string;
+  /** "You" for messages to the broker. */
+  to: string;
+  role: string;
+  text: string;
+  buttons: string[];
+  answer: string | null;
+  status: 'queued' | 'test' | 'sent' | 'delivered' | 'read' | 'failed';
+  error: string | null;
+  matchId: string | null;
+  createdAt: string;
+};
+
+export type CompanyDetails = { name: string; company: string; gstin: string; city: string };
+
+export interface Api {
+  requestOtp(phone: string): Promise<{ devCode: string | null }>;
+  verify(phone: string, code: string): Promise<Me>;
+  /** Returns the signed-in person if a saved session still works. */
+  restore(): Promise<Me | null>;
+  signOut(): Promise<void>;
+  deleteAccount(): Promise<void>;
+  me(): Promise<Me>;
+  register(body: CompanyDetails & Contact & { role: Role; brokerCode: string }): Promise<Me>;
+  people(): Promise<Person[]>;
+  addPerson(body: CompanyDetails & Contact & { role: Role; phone: string }): Promise<Person>;
+  decide(id: string, approve: boolean, reason?: string): Promise<void>;
+  offers(): Promise<Offer[]>;
+  addOffer(body: { supplierId?: string; grade: Grade; quantityKg: number; askingPricePerKg: number; note: string }): Promise<void>;
+  setNegotiatedPrice(id: string, pricePerKg: number | null): Promise<void>;
+  closeOffer(id: string): Promise<void>;
+  inquiries(): Promise<Inquiry[]>;
+  addInquiry(body: { buyerId?: string; grade: Grade; quantityKg: number; note: string }): Promise<void>;
+  closeInquiry(id: string): Promise<void>;
+  market(): Promise<Market>;
+  candidates(inquiryId: string): Promise<Candidate[]>;
+  brokerMatches(): Promise<BrokerMatch[]>;
+  buyerMatches(): Promise<BuyerMatch[]>;
+  addMatch(body: { offerId: string; inquiryId: string; quantityKg: number; acceptLowerGrade: boolean }): Promise<void>;
+  samples(): Promise<Sample[]>;
+  askForSample(offerId: string): Promise<void>;
+  markSampleSent(id: string, courier: string): Promise<void>;
+  markSampleReceived(id: string): Promise<void>;
+  sendSample(matchId: string, courier: string): Promise<void>;
+  skipSample(matchId: string): Promise<void>;
+  answerSample(matchId: string, approve: boolean, feedback: string): Promise<void>;
+  setDealMode(mode: DealMode): Promise<void>;
+  sendQuote(matchId: string, body: { pricePerKg: number; brokeragePerKg: number; validHours: number }): Promise<void>;
+  answerQuote(matchId: string, answer: QuoteAnswer): Promise<void>;
+  book(matchId: string, body: Booking): Promise<void>;
+  dispatch(matchId: string, body: { transport: string; withoutAdvance: boolean }): Promise<void>;
+  markDelivered(matchId: string): Promise<void>;
+  addPayment(matchId: string, body: { side: Side; amount: number; paidOn: string; reference: string; aheadOfBuyer: boolean }): Promise<void>;
+  removePayment(matchId: string, paymentId: string): Promise<void>;
+  money(): Promise<Money>;
+  setWhatsApp(contact: Contact): Promise<void>;
+  rates(): Promise<RateCard[]>;
+  rateDesk(): Promise<RateDesk>;
+  addRateSource(body: { name: string; phone: string; whatsApp: boolean; language: Language }): Promise<void>;
+  removeRateSource(id: string): Promise<void>;
+  reportRates(sourceId: string, rates: RateInput[]): Promise<void>;
+  confirmReport(id: string): Promise<void>;
+  removeReport(id: string): Promise<void>;
+  askForRates(): Promise<{ asked: number }>;
+  publishRates(estimates: RateInput[], audience: Audience): Promise<void>;
+  messages(): Promise<{ connected: boolean; messages: Message[] }>;
+  sales(): Promise<Sale[]>;
+  cancelMatch(matchId: string): Promise<void>;
+}

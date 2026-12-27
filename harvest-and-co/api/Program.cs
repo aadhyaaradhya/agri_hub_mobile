@@ -1,0 +1,294 @@
+using System.Security.Claims;
+using IsabgolBroker.Api;
+using Microsoft.AspNetCore.Authentication;
+using static IsabgolBroker.Api.Helpers;
+
+var builder = WebApplication.CreateBuilder(args);
+var config = builder.Configuration;
+
+var database = config.GetConnectionString("Database");
+if (string.IsNullOrWhiteSpace(database) && !builder.Environment.IsDevelopment() && !args.Contains("submit-templates"))
+    throw new InvalidOperationException("Set ConnectionStrings:Database to your PostgreSQL database.");
+builder.Services.AddSingleton<IStorage>(services => string.IsNullOrWhiteSpace(database)
+    ? new FileStorage(config["Storage:Path"] ?? "data/store.json")
+    : new PostgresStorage(database, services.GetRequiredService<IHostApplicationLifetime>().StopApplication));
+builder.Services.AddSingleton(services => new Store(services.GetRequiredService<IStorage>()));
+builder.Services.AddSingleton<OtpService>();
+builder.Services.Configure<WhatsAppOptions>(config.GetSection("WhatsApp"));
+builder.Services.AddHttpClient<WhatsAppClient>();
+builder.Services.AddHostedService<WhatsAppWorker>();
+if (builder.Environment.IsDevelopment()) builder.Services.AddSingleton<ICodeSender, DevelopmentCodeSender>();
+else builder.Services.AddTransient<ICodeSender, WhatsAppCodeSender>();
+builder.Services.AddAuthentication(SessionAuthHandler.Name)
+    .AddScheme<AuthenticationSchemeOptions, SessionAuthHandler>(SessionAuthHandler.Name, null);
+builder.Services.AddAuthorization();
+builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
+{
+    // Only browsers need this. The Android and iPhone apps do not use CORS.
+    if (builder.Environment.IsDevelopment()) p.AllowAnyOrigin();
+    else p.WithOrigins(config.GetSection("AllowedOrigins").Get<string[]>() ?? []);
+    p.AllowAnyHeader().AllowAnyMethod();
+}));
+
+var app = builder.Build();
+if (args.Contains("submit-templates"))
+{
+    using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<WhatsAppClient>().SubmitTemplatesAsync();
+    return;
+}
+if (!app.Environment.IsDevelopment() && !app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<WhatsAppOptions>>().Value.Connected)
+    throw new InvalidOperationException("Fill in the WhatsApp settings before running outside Development: login codes are sent there.");
+SeedOwner(app.Services.GetRequiredService<Store>());
+
+app.UseCors();
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapGet("/health", () => new { ok = true });
+
+// ---------- Login ----------
+
+app.MapPost("/auth/otp", async (OtpRequest body, OtpService otp, ICodeSender sender) =>
+{
+    if (Phone(body.Phone) is not { } phone) return Problem("Enter a 10-digit Indian mobile number.");
+    if (otp.Issue(phone) is not { } code) return Problem("Too many codes requested. Try again in 15 minutes.", 429);
+    if (!await sender.SendAsync(phone, code)) return Problem("Couldn't send the code on WhatsApp. Try again in a minute.", 502);
+    return Results.Ok(new { devCode = sender.ShowsCodeInApp ? code : null });
+});
+
+app.MapPost("/auth/verify", (VerifyRequest body, OtpService otp, Store store) =>
+{
+    if (Phone(body.Phone) is not { } phone || !otp.Verify(phone, body.Code ?? ""))
+        return Problem("That code is wrong or has expired. Check it, or request a new one.");
+    var token = Tokens.New();
+    return store.Write(s =>
+    {
+        s.Sessions.RemoveAll(x => x.ExpiresAt < DateTimeOffset.UtcNow);
+        s.Sessions.Add(new Session { Phone = phone, TokenHash = Tokens.Hash(token), ExpiresAt = DateTimeOffset.UtcNow.AddDays(30) });
+        return Results.Ok(new { token, me = Me(s, phone) });
+    });
+});
+
+var signedIn = app.MapGroup("").RequireAuthorization();
+
+signedIn.MapPost("/auth/signout", (ClaimsPrincipal who, Store store) => store.Write(s =>
+{
+    s.Sessions.RemoveAll(x => x.TokenHash == who.FindFirstValue("session"));
+    return Results.NoContent();
+}));
+
+signedIn.MapGet("/me", (ClaimsPrincipal who, Store store) => store.Read(s => Me(s, PhoneOf(who))));
+
+// Both app stores require this. Unfinished deals must be settled first, because the other side is owed something.
+signedIn.MapDelete("/me", (ClaimsPrincipal who, Store store) => store.Write(s =>
+{
+    var phone = PhoneOf(who);
+    var me = s.Users.Find(u => u.Phone == phone);
+    if (me is not null)
+    {
+        if (me.Is(Role.SuperAdmin) || s.Users.Exists(u => u.BrokerId == me.Id && u.Status != AccountStatus.Deleted))
+            return Problem("People depend on this account, so it can't be deleted from the app. Write to the app's owner.");
+        var deals = s.Matches.Where(m => m.Status == MatchStatus.Booked && (Matching.BuyerOf(s, m) == me.Id || s.Offers.First(o => o.Id == m.OfferId).SupplierId == me.Id)).ToList();
+        if (deals.Exists(m => !Deals.Settled(m))) return Problem("You have a deal that isn't finished. Settle it first, then delete your account.");
+        foreach (var offer in s.Offers.Where(o => o.SupplierId == me.Id && o.Open)) { offer.Open = false; CancelUnbooked(s, m => m.OfferId == offer.Id); }
+        foreach (var inquiry in s.Inquiries.Where(i => i.BuyerId == me.Id && i.Open)) { inquiry.Open = false; CancelUnbooked(s, m => m.InquiryId == inquiry.Id); }
+        s.Messages.RemoveAll(m => m.UserId == me.Id);
+        me.Status = AccountStatus.Deleted;
+        me.WhatsApp = me.DailyRate = false;
+        me.Name = "";
+        me.Phone = "deleted " + me.Id;
+        // The broker's accounts must still show whom a finished deal was with.
+        if (deals.Count == 0) (me.Company, me.Gstin, me.City) = ("Deleted account", "", "");
+    }
+    s.Sessions.RemoveAll(x => x.Phone == phone);
+    return Results.NoContent();
+}));
+
+// ---------- Registration ----------
+
+signedIn.MapPost("/register", (RegisterRequest body, ClaimsPrincipal who, Store store) => store.Write(s =>
+{
+    var phone = PhoneOf(who);
+    var existing = s.Users.Find(u => u.Phone == phone);
+    if (existing is not null && existing.Status != AccountStatus.Rejected) return Problem("This number is already registered.", 409);
+    if (ParseRole(body.Role, Role.Supplier, Role.Buyer, Role.Broker) is not { } role) return Problem("Choose supplier, buyer or broker.");
+    if (CompanyError(s, body.Name, body.Company, body.Gstin, body.City, existing?.Id) is { } error) return Problem(error);
+
+    Guid? brokerId = null;
+    if (role != Role.Broker)
+    {
+        var code = Clean(body.BrokerCode).ToUpperInvariant();
+        var broker = s.Users.Find(u => u.Is(Role.Broker) && u.Status == AccountStatus.Approved && u.BrokerCode == code);
+        if (code == "" || broker is null) return Problem("No broker has that code. Ask your broker for the right one.");
+        brokerId = broker.Id;
+    }
+    if (existing is not null) s.Users.Remove(existing);
+    s.Users.Add(NewUser(phone, role, body.Name, body.Company, body.Gstin, body.City, brokerId, AccountStatus.Pending, body.WhatsApp, body.Language, body.DailyRate));
+    Notify.Registered(s, s.Users[^1]);
+    return Results.Ok(Me(s, phone));
+}));
+
+// ---------- People and approvals ----------
+// A broker decides on their own suppliers and buyers. The super admin decides on brokers.
+
+signedIn.MapGet("/people", (ClaimsPrincipal who, Store store) => store.Read(s =>
+    Actor(s, who) is not { } me || !me.Is(Role.Broker)
+        ? Forbidden()
+        : Results.Ok(s.Users.Where(u => Manages(me, u) && u.Status != AccountStatus.Deleted).OrderByDescending(u => u.CreatedAt).Select(PartyOf))));
+
+signedIn.MapPost("/people", (AddPartyRequest body, ClaimsPrincipal who, Store store) => store.Write(s =>
+{
+    if (Actor(s, who) is not { } me || !me.Is(Role.Broker)) return Forbidden();
+    if (ParseRole(body.Role, Role.Supplier, Role.Buyer) is not { } role) return Problem("Choose supplier or buyer.");
+    if (Phone(body.Phone) is not { } phone) return Problem("Enter a 10-digit Indian mobile number.");
+    if (s.Users.Exists(u => u.Phone == phone)) return Problem("This mobile number is already registered.", 409);
+    if (CompanyError(s, body.Name, body.Company, body.Gstin, body.City, null) is { } error) return Problem(error);
+    var user = NewUser(phone, role, body.Name, body.Company, body.Gstin, body.City, me.Id, AccountStatus.Approved, body.WhatsApp, body.Language, body.DailyRate);
+    s.Users.Add(user);
+    Notify.Added(s, user, me);
+    return Results.Ok(PartyOf(user));
+}));
+
+signedIn.MapPost("/people/{id:guid}/decision", (Guid id, DecisionRequest body, ClaimsPrincipal who, Store store) => store.Write(s =>
+{
+    if (Actor(s, who) is not { } me || !me.Is(Role.Broker)) return Forbidden();
+    var user = s.Users.Find(u => u.Id == id && Manages(me, u));
+    if (user is null) return NotFound();
+    if (user.Status != AccountStatus.Pending) return Problem("This request has already been decided.", 409);
+    user.Status = body.Approve ? AccountStatus.Approved : AccountStatus.Rejected;
+    user.RejectReason = body.Approve ? null : NullIfEmpty(body.Reason);
+    if (body.Approve && user.Is(Role.Broker)) user.BrokerCode = NewBrokerCode(s);
+    Notify.Decided(s, user, me);
+    return Results.Ok(PartyOf(user));
+}));
+
+// ---------- Supply ----------
+
+signedIn.MapGet("/offers", (ClaimsPrincipal who, Store store) => store.Read(s =>
+{
+    var me = Actor(s, who);
+    if (me is not null && me.Is(Role.Broker))
+        return Results.Ok(s.Offers.Where(o => o.BrokerId == me.Id).OrderByDescending(o => o.CreatedAt).Select(o => ForBroker(s, o)));
+    if (me is not null && me.Is(Role.Supplier))
+        return Results.Ok(s.Offers.Where(o => o.SupplierId == me.Id).OrderByDescending(o => o.CreatedAt).Select(o => ForSupplier(s, o)));
+    return Forbidden(); // buyers never read supply
+}));
+
+signedIn.MapPost("/offers", (OfferRequest body, ClaimsPrincipal who, Store store) => store.Write(s =>
+{
+    var me = Actor(s, who);
+    if (me is null || !(me.Is(Role.Broker) || me.Is(Role.Supplier))) return Forbidden();
+    if (QuantityError(body.QuantityKg) is { } error) return Problem(error);
+    if (GradeRules.Parse(body.Grade, out var grade) is { } gradeError) return Problem(gradeError);
+    if (!ValidPrice(body.AskingPricePerKg)) return Problem("Enter the asking price per kg.");
+    if (body.Note?.Length > 200) return Problem("Keep the note under 200 characters.");
+    var supplier = me.Is(Role.Supplier) ? me : PartyFor(s, me, body.SupplierId, Role.Supplier);
+    if (supplier is null) return Problem("Choose one of your approved suppliers.");
+    var offer = new Offer
+    {
+        BrokerId = supplier.BrokerId!.Value, SupplierId = supplier.Id, Grade = grade, QuantityKg = body.QuantityKg,
+        AskingPricePerKg = body.AskingPricePerKg, Note = NullIfEmpty(body.Note),
+    };
+    s.Offers.Add(offer);
+    Notify.SupplyAdded(s, offer, byBroker: me.Is(Role.Broker));
+    return me.Is(Role.Broker) ? Results.Ok(ForBroker(s, offer)) : Results.Ok(ForSupplier(s, offer));
+}));
+
+signedIn.MapPut("/offers/{id:guid}/negotiated-price", (Guid id, NegotiatedPriceRequest body, ClaimsPrincipal who, Store store) => store.Write(s =>
+{
+    if (Actor(s, who) is not { } me || !me.Is(Role.Broker)) return Forbidden();
+    var offer = s.Offers.Find(o => o.Id == id && o.BrokerId == me.Id);
+    if (offer is null) return NotFound();
+    if (body.PricePerKg is { } price && !ValidPrice(price)) return Problem("Enter a price per kg.");
+    offer.NegotiatedPricePerKg = body.PricePerKg;
+    return Results.Ok(ForBroker(s, offer));
+}));
+
+signedIn.MapPost("/offers/{id:guid}/close", (Guid id, ClaimsPrincipal who, Store store) => store.Write(s =>
+{
+    var me = Actor(s, who);
+    var offer = me is null ? null : s.Offers.Find(o => o.Id == id && (o.SupplierId == me.Id || (me.Is(Role.Broker) && o.BrokerId == me.Id)));
+    if (offer is null) return NotFound();
+    offer.Open = false;
+    CancelUnbooked(s, m => m.OfferId == id);
+    return Results.NoContent();
+}));
+
+// ---------- Demand ----------
+
+signedIn.MapGet("/inquiries", (ClaimsPrincipal who, Store store) => store.Read(s =>
+{
+    var me = Actor(s, who);
+    if (me is not null && me.Is(Role.Broker))
+        return Results.Ok(s.Inquiries.Where(i => i.BrokerId == me.Id).OrderByDescending(i => i.CreatedAt).Select(i => InquiryForBroker(s, i)));
+    if (me is not null && me.Is(Role.Buyer))
+        return Results.Ok(s.Inquiries.Where(i => i.BuyerId == me.Id).OrderByDescending(i => i.CreatedAt).Select(i => InquiryForBuyer(s, i)));
+    return Forbidden();
+}));
+
+signedIn.MapPost("/inquiries", (InquiryRequest body, ClaimsPrincipal who, Store store) => store.Write(s =>
+{
+    var me = Actor(s, who);
+    if (me is null || !(me.Is(Role.Broker) || me.Is(Role.Buyer))) return Forbidden();
+    if (QuantityError(body.QuantityKg) is { } error) return Problem(error);
+    if (GradeRules.Parse(body.Grade, out var grade) is { } gradeError) return Problem(gradeError);
+    if (body.Note?.Length > 200) return Problem("Keep the note under 200 characters.");
+    var buyer = me.Is(Role.Buyer) ? me : PartyFor(s, me, body.BuyerId, Role.Buyer);
+    if (buyer is null) return Problem("Choose one of your approved buyers.");
+    var inquiry = new Inquiry { BrokerId = buyer.BrokerId!.Value, BuyerId = buyer.Id, Grade = grade, QuantityKg = body.QuantityKg, Note = NullIfEmpty(body.Note) };
+    s.Inquiries.Add(inquiry);
+    Notify.DemandAdded(s, inquiry, byBroker: me.Is(Role.Broker));
+    return me.Is(Role.Broker) ? Results.Ok(InquiryForBroker(s, inquiry)) : Results.Ok(InquiryForBuyer(s, inquiry));
+}));
+
+signedIn.MapPost("/inquiries/{id:guid}/close", (Guid id, ClaimsPrincipal who, Store store) => store.Write(s =>
+{
+    var me = Actor(s, who);
+    var inquiry = me is null ? null : s.Inquiries.Find(i => i.Id == id && (i.BuyerId == me.Id || (me.Is(Role.Broker) && i.BrokerId == me.Id)));
+    if (inquiry is null) return NotFound();
+    inquiry.Open = false;
+    CancelUnbooked(s, m => m.InquiryId == id);
+    return Results.NoContent();
+}));
+
+// ---------- Market totals: quantity and grade only ----------
+
+signedIn.MapGet("/market", (ClaimsPrincipal who, Store store) => store.Read(s =>
+{
+    if (Actor(s, who) is not { } me) return Forbidden();
+    var broker = me.Is(Role.Broker) ? me.Id : me.BrokerId;
+    var supply = s.Offers.Where(o => o.BrokerId == broker && o.Open).Select(o => (o.Grade, Supply: s.LeftKg(o), Demand: 0L));
+    var demand = s.Inquiries.Where(i => i.BrokerId == broker && i.Open).Select(i => (i.Grade, Supply: 0L, Demand: s.LeftKg(i)));
+    var grades = supply.Concat(demand).Where(x => x.Supply + x.Demand > 0)
+        .GroupBy(x => (x.Grade.Product, x.Grade.Purity))
+        .OrderBy(g => g.Key.Product).ThenByDescending(g => g.Key.Purity)
+        .Select(g => new GradeTotal(Text(g.Key.Product), g.Key.Purity, g.Sum(x => x.Supply), g.Sum(x => x.Demand))).ToList();
+    return Results.Ok(new MarketView(grades.Sum(g => g.SupplyKg), grades.Sum(g => g.DemandKg), grades));
+}));
+
+signedIn.MapMatching();
+signedIn.MapDeals();
+signedIn.MapMessages();
+signedIn.MapRates();
+app.MapWhatsAppWebhook();
+
+app.Run();
+return;
+
+// ---------- Helpers ----------
+
+void SeedOwner(Store store)
+{
+    if (Phone(config["Owner:Phone"]) is not { } phone)
+        throw new InvalidOperationException("Set Owner:Phone to your 10-digit mobile number.");
+    if (store.Read(s => s.Users.Exists(u => u.Phone == phone))) return;
+    store.Write(s =>
+    {
+        var owner = NewUser(phone, Role.SuperAdmin, config["Owner:Name"], config["Owner:Company"], "", "", null, AccountStatus.Approved, true, config["Owner:Language"] ?? "gu", true);
+        owner.Roles.Add(Role.Broker);
+        owner.BrokerCode = NullIfEmpty(config["Owner:BrokerCode"]) ?? NewBrokerCode(s);
+        s.Users.Add(owner);
+        return true;
+    });
+}
