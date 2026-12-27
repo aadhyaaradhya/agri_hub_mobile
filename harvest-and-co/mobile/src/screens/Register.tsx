@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
-import Animated, { FadeInRight } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, isSample, type Contact, type Role } from '../api';
 import { useSession } from '../session';
@@ -62,7 +61,7 @@ export function Register() {
             <Press onPress={signOut} style={{ minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' }}><T size={16} weight="medium" tone={color.peacock}>Use a different number</T></Press>
           </>
         ) : (
-          <Animated.View entering={FadeInRight.duration(260)} style={{ gap: 18 }}>
+          <View style={{ gap: 18 }}>
             <Press onPress={() => setRole(null)} accessibilityLabel="Back" style={styles.back}><Icon name="back" tint={color.ink} /></Press>
             <T size={34} weight="heavy">Your company</T>
             <CompanyFields value={company} onChange={setCompany} />
@@ -74,7 +73,7 @@ export function Register() {
             <ErrorText>{error}</ErrorText>
             <StillNeeded company={company} last={role !== 'broker' && brokerCode.length < 6 && 'broker code'} />
             <Button label="Send for approval" busy={busy} disabled={!companyReady(company) || (role !== 'broker' && brokerCode.length < 6)} onPress={submit} />
-          </Animated.View>
+          </View>
         )}
       </ScrollView>
     </KeyboardAvoidingView>

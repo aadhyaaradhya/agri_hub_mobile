@@ -4,7 +4,6 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Login } from './src/screens/Login';
 import { Main } from './src/screens/Main';
@@ -47,9 +46,9 @@ function Toast() {
   const insets = useSafeAreaInsets();
   if (!toast) return null;
   return (
-    <Animated.View key={toast} entering={FadeInDown.duration(220)} exiting={FadeOutDown.duration(160)} pointerEvents="none" accessibilityLiveRegion="polite" style={[styles.toast, { bottom: insets.bottom + 92 }]}>
+    <View key={toast} pointerEvents="none" accessibilityLiveRegion="polite" style={[styles.toast, { bottom: insets.bottom + 92 }]}>
       <T size={17} weight="medium" tone={color.white}>{toast}</T>
-    </Animated.View>
+    </View>
   );
 }
 

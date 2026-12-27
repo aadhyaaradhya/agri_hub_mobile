@@ -1,0 +1,24 @@
+# Add a supplier.
+appId: com.isabgolbroker.app
+---
+- tapOn: "People.*"
+- tapOn: "Add a person"
+- tapOn: { text: "Mobile number", index: 1 }
+- inputText: "9812345678"
+- hideKeyboard
+- tapOn: { text: "GST number", index: 1 }
+- inputText: "24ABCDE1234F1Z6"
+- hideKeyboard
+- tapOn: { text: "Company name", index: 1 }
+- inputText: "Real Supplier"
+- hideKeyboard
+- scrollUntilVisible: { element: "They agreed to WhatsApp messages" }
+- tapOn: { text: "Contact person", index: 1 }
+- inputText: "Raj"
+- hideKeyboard
+- tapOn: { text: "City", index: 1 }
+- inputText: "Unjha"
+- hideKeyboard
+- scrollUntilVisible: { element: "Add supplier" }
+- tapOn: "Add supplier"
+- extendedWaitUntil: { visible: "Real Supplier.*", timeout: 20000 }

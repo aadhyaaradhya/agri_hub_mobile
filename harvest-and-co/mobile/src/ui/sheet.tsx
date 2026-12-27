@@ -22,6 +22,9 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
   useEffect(() => {
     if (open) shown.value = withTiming(1, { duration: 340, easing: Easing.bezier(0.2, 0.9, 0.25, 1) });
     else shown.value = withTiming(0, { duration: 200, easing: Easing.in(Easing.quad) }, (done) => { if (done) scheduleOnRN(setMounted, false); });
+    // A busy phone can drop an animation. The sheet must still end up fully open, or fully gone and not blocking the screen.
+    const settle = setTimeout(() => { shown.value = open ? 1 : 0; if (!open) setMounted(false); }, open ? 600 : 450);
+    return () => clearTimeout(settle);
   }, [open, shown]);
 
   const backdrop = useAnimatedStyle(() => ({ opacity: shown.value }));

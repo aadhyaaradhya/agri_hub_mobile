@@ -1,0 +1,8 @@
+# The same in the older version, whose first screen could stay empty until it was opened again.
+appId: com.isabgolbroker.app
+---
+- runFlow: part-start.yaml
+- waitForAnimationToEnd
+- launchApp: { stopApp: true, clearState: false }
+- extendedWaitUntil: { visible: "Good .*, Test", timeout: 90000 }
+- runFlow: part-supplier.yaml

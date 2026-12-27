@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import type { Grade, GradeTotal, Product } from '../api';
 import { gradeText, productName, quantityText } from '../format';
 import { color } from '../theme';
@@ -40,13 +40,13 @@ export function GradePicker({ value, onChange, wanted, noMesh, tint, ink }: { va
           onPress={() => { setOther(false); onChange({ ...value, purity: value.purity === p && !other && !needsPurity(value.product) ? null : p }); }} />)}
         <Chip label="Other" on={other} {...look} onPress={() => { setOther(true); setText(''); onChange({ ...value, purity: null }); }} />
       </Group>
-      {other && <Animated.View entering={FadeIn.duration(180)}><Field label="Purity" suffix="%" keyboardType="decimal-pad" autoFocus value={text} onChangeText={type} hint="Anything from 1 to 100" /></Animated.View>}
+      {other && <View><Field label="Purity" suffix="%" keyboardType="decimal-pad" autoFocus value={text} onChangeText={type} hint="Anything from 1 to 100" /></View>}
       {value.product === 'powder' && !noMesh && (
-        <Animated.View entering={FadeIn.duration(180)}>
+        <View>
           <Group label="Mesh size (optional)">
             {MESHES.map((m) => <Chip key={m} label={String(m)} on={value.mesh === m} {...look} onPress={() => onChange({ ...value, mesh: value.mesh === m ? null : m })} />)}
           </Group>
-        </Animated.View>
+        </View>
       )}
     </>
   );

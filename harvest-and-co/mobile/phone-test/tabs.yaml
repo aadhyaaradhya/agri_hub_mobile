@@ -1,0 +1,20 @@
+# No screen may ever stay empty: open every one of them, again and again.
+appId: com.isabgolbroker.app
+---
+- launchApp: { stopApp: true, clearState: false }
+- repeat:
+    times: 5
+    commands:
+      - extendedWaitUntil: { visible: "Good .*, Test", timeout: 60000 }
+      - tapOn: "Supply(, .*)?"
+      - assertVisible: "Open"
+      - tapOn: "Demand(, .*)?"
+      - assertVisible: "Open"
+      - tapOn: "Deals(, .*)?"
+      - assertVisible: "Matching"
+      - tapOn: "People(, .*)?"
+      - assertVisible: "Real Supplier.*"
+      - tapOn: "Home"
+      - tapOn: "Your account"
+      - assertVisible: "Close my book|Your usual brokerage"
+      - back

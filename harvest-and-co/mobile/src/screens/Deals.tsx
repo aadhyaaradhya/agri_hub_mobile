@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { api, isSample, type BrokerDeal, type BrokerMatch, type BuyerMatch, type DealMode, type Payment, type Person, type Quote, type Sale, type Side, type Terms } from '../api';
 import { sums } from '../deal';
 import { day, due, gradeText, indiaDate, KG_PER_TON, quantityText, roughly, rupees, usualGst } from '../format';
@@ -66,7 +66,7 @@ export function QuoteForm({ match, done }: { match: BrokerMatch; done: () => voi
 
   if (checking) {
     return (
-      <Animated.View entering={FadeIn.duration(180)} style={styles.panel}>
+      <View style={styles.panel}>
         <T size={17} tone={color.inkSoft}>Send this price to</T>
         <T size={26} weight="bold">{match.buyerCompany}</T>
         <T size={40} weight="heavy" tone={color.peacock}>{rupees(each)} <T size={18} tone={color.inkSoft}>per kg</T></T>
@@ -76,11 +76,11 @@ export function QuoteForm({ match, done }: { match: BrokerMatch; done: () => voi
           <Button look="danger" label="Back" style={{ flex: 1 }} disabled={!!busy} onPress={() => setChecking(false)} />
           <Button label="Send quote" style={{ flex: 1 }} busy={!!busy} onPress={() => run('quote', () => api.sendQuote(match.id, { pricePerKg: each, brokeragePerKg: extra, validHours: Number(hours) }), 'Quote sent')} />
         </View>
-      </Animated.View>
+      </View>
     );
   }
   return (
-    <Animated.View entering={FadeIn.duration(180)} style={styles.panel}>
+    <View style={styles.panel}>
       <Segments value={mode} onChange={setMode} options={modes} />
       <Field label="Price for this buyer" prefix="₹" suffix="per kg" keyboardType="decimal-pad" value={price} onChangeText={(t) => setPrice(decimalText(t, 2))} maxLength={8} hint={`The supplier's price is ${rupees(match.pricePerKg)}`} />
       {mode === 'broker' && <Field label="Buyer's brokerage" prefix="₹" suffix="per kg" keyboardType="decimal-pad" value={brokerage} onChangeText={(t) => setBrokerage(decimalText(t, 2))} maxLength={6} />}
@@ -89,7 +89,7 @@ export function QuoteForm({ match, done }: { match: BrokerMatch; done: () => voi
         <Segments value={hours} onChange={setHours} options={validity} />
       </View>
       <Button label="Check and send" disabled={!each} onPress={() => setChecking(true)} />
-    </Animated.View>
+    </View>
   );
 }
 
@@ -140,7 +140,7 @@ export function BookForm({ match, free }: { match: BrokerMatch; free: number }) 
   const termsReady = [buyerTerms, supplierTerms].every((t) => t.kind !== 'days' || (t.days >= 1 && t.days <= 180));
 
   return (
-    <Animated.View entering={FadeIn.duration(180)} style={{ gap: 18 }}>
+    <View style={{ gap: 18 }}>
       <View style={{ gap: 8 }}>
         <T size={15} weight="medium" tone={color.inkSoft}>In this deal you are a</T>
         <Segments value={mode} onChange={setMode} options={agreed?.brokeragePerKg ? modes.slice(1) : modes} />
@@ -162,7 +162,7 @@ export function BookForm({ match, free }: { match: BrokerMatch; free: number }) 
       <TermsPicker label="Buyer pays you" value={buyerTerms} onChange={setBuyerTerms} />
       <TermsPicker label="You pay the supplier" value={supplierTerms} onChange={setSupplierTerms} />
       {priced && (
-        <Animated.View entering={FadeIn.duration(220)} style={styles.result}>
+        <View style={styles.result}>
           <Line label="Buyer pays you" value={rupees(result.buyerTotal)} />
           <Line label="You pay the supplier" value={rupees(result.supplierTotal)} />
           <View style={{ marginTop: 8 }}>
@@ -170,11 +170,11 @@ export function BookForm({ match, free }: { match: BrokerMatch; free: number }) 
             <T size={40} weight="heavy" tone={result.earning < 0 ? '#FF8DB5' : '#FFC44D'}>{rupees(Math.abs(result.earning))}</T>
             <T size={15} tone={color.onPeacockSoft}>Before tax and other costs</T>
           </View>
-        </Animated.View>
+        </View>
       )}
       <ErrorText>{error}</ErrorText>
       <Button label={priced ? `Book ${quantityText(booking.quantityKg)}` : 'Book'} busy={!!busy} disabled={!priced || !termsReady} onPress={() => run('book', () => api.book(match.id, booking), `${quantityText(booking.quantityKg)} booked`)} />
-    </Animated.View>
+    </View>
   );
 }
 
@@ -274,7 +274,7 @@ function PaymentForm({ match, side, done }: { match: BrokerMatch; side: Side; do
   const ahead = side === 'supplier' && deal.supplierPaid + value > deal.buyerPaid;
   const short = deal.supplierPaid + value - deal.buyerPaid;
   return (
-    <Animated.View entering={FadeIn.duration(180)} style={styles.panel}>
+    <View style={styles.panel}>
       <T size={20} weight="bold">{side === 'buyer' ? 'Money received' : 'Money paid'}</T>
       <Field label="Amount" prefix="₹" keyboardType="decimal-pad" value={amount} onChangeText={(t) => setAmount(decimalText(t, 2))} maxLength={14} hint={value > rest ? `Only ${rupees(rest)} is left` : `${rupees(rest)} is left`} hintTone={value > rest ? color.danger : color.inkSoft} />
       <Segments value={when} onChange={setWhen} options={days} />
@@ -287,7 +287,7 @@ function PaymentForm({ match, side, done }: { match: BrokerMatch; side: Side; do
           onPress={() => run('pay', () => api.addPayment(match.id, { side, amount: value, paidOn: indiaDate(Number(when)), reference, aheadOfBuyer: ahead }), side === 'buyer' ? 'Money received' : 'Payment saved')} />
       </View>
       <T size={15} tone={color.inkSoft}>This only records it. The transfer itself happens in your bank.</T>
-    </Animated.View>
+    </View>
   );
 }
 

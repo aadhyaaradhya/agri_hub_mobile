@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, BackHandler, Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import Animated, { FadeIn, useAnimatedStyle, withSpring } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { BrokerMatch, BuyerMatch, Inquiry, Offer, Person, Product, Sample } from '../api';
 import { gradeText, greeting, productName, quantity, quantityText } from '../format';
@@ -50,11 +50,11 @@ export function Main() {
   const broker = isBroker(me);
   return (
     <View style={{ flex: 1, backgroundColor: color.mist }}>
-      <Animated.View key={tab} entering={FadeIn.duration(180)} style={{ flex: 1 }}>
+      <View key={tab} style={{ flex: 1 }}>
         {!broker ? <PartyHome open={open} />
           : tab === 'home' ? <BrokerHome open={open} go={setTab} />
             : tab === 'people' ? <People open={open} /> : tab === 'matches' ? <Matches open={open} go={setTab} /> : <Stock key={tab} kind={tab} open={open} />}
-      </Animated.View>
+      </View>
       {broker && <TabBar tab={tab} onChange={setTab} waiting={{ people: people.filter((p) => p.status === 'pending').length, matches: matches.filter((m) => nextStep(m).mine).length }} />}
       <Sheet open={!!sheet} onClose={close} title={sheet ? sheetTitle(sheet, broker) : ''}>
         {sheet && <SheetBody key={visit} sheet={sheet} close={close} toMatches={() => setTab('matches')} open={open} />}

@@ -1,6 +1,5 @@
 import { useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
-import Animated, { FadeInRight } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, isDemo } from '../api';
 import { useSession } from '../session';
@@ -60,7 +59,7 @@ export function Login() {
               <Button label="Send code" busy={busy} disabled={phone.length !== 10} onPress={() => send(phone)} />
             </View>
           ) : (
-            <Animated.View entering={FadeInRight.duration(260)} style={{ gap: 16 }}>
+            <View style={{ gap: 16 }}>
               <T size={18}>Enter the 6-digit code sent to <T size={18} weight="semibold">+91 {phone}</T></T>
               <Pressable onPress={() => codeInput.current?.focus()}>
                 <View style={{ flexDirection: 'row', gap: 8 }} aria-hidden>
@@ -77,7 +76,7 @@ export function Login() {
                 <Press style={styles.link} onPress={() => { setStep('phone'); setError(null); }}><T size={16} weight="medium" tone={color.peacock}>Change number</T></Press>
                 <Press style={styles.link} disabled={busy} onPress={() => send(phone)}><T size={16} weight="medium" tone={color.peacock}>Send a new code</T></Press>
               </View>
-            </Animated.View>
+            </View>
           )}
         </View>
       </ScrollView>

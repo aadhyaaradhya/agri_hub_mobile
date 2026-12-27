@@ -1,7 +1,6 @@
 import * as Sharing from 'expo-sharing';
 import { useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Linking, StyleSheet, Text, View, type TextStyle } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
 import { captureRef } from 'react-native-view-shot';
 import { api, isSample, type Audience, type Grade, type Language, type RateCard, type RateInput, type RateLine, type RateSource } from '../api';
 import { rateText } from '../api/demoRates';
@@ -271,14 +270,14 @@ function EnterRate({ source }: { source: RateSource }) {
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries((desk?.reports ?? []).filter((r) => r.sourceId === source.id).map((r) => [key(r), String(r.pricePerKg)])));
   const rates = usual.filter((g) => Number(values[key(g)]) > 0).map((g) => ({ grade: g, pricePerKg: Number(values[key(g)]) }));
   return (
-    <Animated.View entering={FadeIn.duration(180)} style={{ gap: 12, paddingBottom: 8 }}>
+    <View style={{ gap: 12, paddingBottom: 8 }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
         {usual.map((g) => <Field key={key(g)} label={gradeText(g)} prefix="₹" keyboardType="decimal-pad" value={values[key(g)] ?? ''} onChangeText={(t) => setValues({ ...values, [key(g)]: decimalText(t, 2) })} maxLength={8} style={{ width: '47%', flexGrow: 1 }} />)}
       </View>
       <ErrorText>{error}</ErrorText>
       <Button label="Save rates" busy={!!busy} disabled={!rates.length} onPress={() => run('save', () => api.reportRates(source.id, rates), 'Rates saved')} />
       <Button look="danger" label="Remove this contact" disabled={!!busy} onPress={() => run('gone', () => api.removeRateSource(source.id), `${source.name} removed`)} />
-    </Animated.View>
+    </View>
   );
 }
 
@@ -286,14 +285,14 @@ function Estimate({ onAdd, onBack }: { onAdd: (e: RateInput) => void; onBack: ()
   const [grade, setGrade] = useState<Grade>({ product: 'husk', purity: null, mesh: null });
   const [price, setPrice] = useState('');
   return (
-    <Animated.View entering={FadeIn.duration(180)} style={styles.panel}>
+    <View style={styles.panel}>
       <GradePicker value={grade} onChange={(g) => setGrade({ ...g, mesh: null })} wanted={false} noMesh tint={color.peacock} ink={color.white} />
       <Field label="Your estimate" prefix="₹" suffix="per kg" keyboardType="decimal-pad" value={price} onChangeText={(t) => setPrice(decimalText(t, 2))} maxLength={8} />
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <Button look="danger" label="Back" style={{ flex: 1 }} onPress={onBack} />
         <Button label="Add" style={{ flex: 1 }} disabled={!gradeReady(grade) || !Number(price)} onPress={() => onAdd({ grade, pricePerKg: Number(price) })} />
       </View>
-    </Animated.View>
+    </View>
   );
 }
 
@@ -304,7 +303,7 @@ function AddSource({ done }: { done: () => void }) {
   const [language, setLanguage] = useState<Language>('gu');
   const [agreed, setAgreed] = useState(false);
   return (
-    <Animated.View entering={FadeIn.duration(180)} style={styles.panel}>
+    <View style={styles.panel}>
       <Field label="Name" value={name} onChangeText={setName} maxLength={100} />
       <Field label="Mobile number (optional)" prefix="+91" keyboardType="phone-pad" value={phone} onChangeText={(t) => setPhone(t.replace(/\D/g, ''))} maxLength={10} hint="Leave empty if you will call them yourself" />
       {phone.length === 10 && (
@@ -318,7 +317,7 @@ function AddSource({ done }: { done: () => void }) {
         <Button look="danger" label="Back" style={{ flex: 1 }} disabled={!!busy} onPress={done} />
         <Button label="Add contact" style={{ flex: 1 }} busy={!!busy} disabled={!name.trim() || (phone.length > 0 && phone.length !== 10)} onPress={() => run('add', () => api.addRateSource({ name, phone, whatsApp: agreed && phone.length === 10, language }), `${name.trim()} added`)} />
       </View>
-    </Animated.View>
+    </View>
   );
 }
 
