@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
-import { api, isDemo, type BrokerDeal, type BrokerMatch, type BuyerMatch, type DealMode, type Payment, type Person, type Quote, type Sale, type Side, type Terms } from '../api';
+import { api, isSample, type BrokerDeal, type BrokerMatch, type BuyerMatch, type DealMode, type Payment, type Person, type Quote, type Sale, type Side, type Terms } from '../api';
 import { sums } from '../deal';
 import { day, due, gradeText, indiaDate, KG_PER_TON, quantityText, roughly, rupees, usualGst } from '../format';
 import { useSession } from '../session';
@@ -322,7 +322,7 @@ function Remind({ match, buyer, from }: { match: BrokerMatch; buyer: Person; fro
     ? `નમસ્તે ${buyer.name},\nઇસબગોલ (${goods}) ના સોદાના ${amount} ચૂકવવાના બાકી છે${on ? `. ચુકવણીની તારીખ: ${day(on)}` : ''}.\nઅનુકૂળતાએ ચુકવણી કરી જણાવશો.\nઆભાર,\n${from}`
     : `Hello ${buyer.name},\nA payment of ${amount} is pending for isabgol (${goods})${on ? `, due on ${day(on)}` : ''}.\nPlease let me know once it is done.\nThank you,\n${from}`;
   const send = () => {
-    if (isDemo) return notify('In the real app this opens WhatsApp');
+    if (isSample()) return notify('In the real app this opens WhatsApp');
     Linking.openURL(`https://wa.me/91${buyer.phone}?text=${encodeURIComponent(text)}`).catch(() => notify("Couldn't open WhatsApp"));
   };
   return (

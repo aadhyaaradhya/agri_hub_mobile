@@ -16,6 +16,7 @@ import { MoneyCard, MoneySheet, SaleRow } from './Deals';
 import { BuyerSampleRow, BuyerSampleSheet, buyerTitle, MatchRow, MatchSheet, nextStep, SupplierSampleRow, SupplierSampleSheet } from './Matches';
 import { RateDeskSheet, RatesSheet, RateTeaser } from './Rates';
 import { MessagesSheet } from './WhatsApp';
+import { BackupPanel } from '../ui/backup';
 import { Account, AddPerson, AddStock, InquirySheet, OfferSheet, PersonSheet } from './sheets';
 
 type Tab = 'home' | 'supply' | 'demand' | 'matches' | 'people';
@@ -174,6 +175,7 @@ function BrokerHome({ open, go }: { open: (o: Open) => void; go: (t: Tab) => voi
         <Button label="Add supply" look="supply" style={{ flex: 1 }} onPress={() => open({ kind: 'supply' })} />
         <Button label="Add demand" look="demand" style={{ flex: 1 }} onPress={() => open({ kind: 'demand' })} />
       </View>
+      <BackupPanel onlyWhenDue />
       <RateTeaser onRates={() => open({ kind: 'rates' })} onDesk={() => open({ kind: 'desk' })} />
       {shown.length > 0 && (
         <View style={{ gap: 10 }}>

@@ -3,7 +3,7 @@ import { useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Linking, StyleSheet, Text, View, type TextStyle } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { captureRef } from 'react-native-view-shot';
-import { api, isDemo, type Audience, type Grade, type Language, type RateCard, type RateInput, type RateLine, type RateSource } from '../api';
+import { api, isSample, type Audience, type Grade, type Language, type RateCard, type RateInput, type RateLine, type RateSource } from '../api';
 import { rateText } from '../api/demoRates';
 import words from '../api/whatsapp.json';
 import { day, gradeText, indiaDate, rupees } from '../format';
@@ -52,7 +52,7 @@ export function Card({ card, before, language, by }: { card: RateCard; before?: 
           );
         })}
       </View>
-      <Text style={[own(false), { fontSize: 15, lineHeight: 22, color: color.onPeacockSoft, marginTop: 10 }]}>{by}{isDemo ? ' (sample, not real rates)' : ''}</Text>
+      <Text style={[own(false), { fontSize: 15, lineHeight: 22, color: color.onPeacockSoft, marginTop: 10 }]}>{by}{isSample() ? ' (sample, not real rates)' : ''}</Text>
     </View>
   );
 }
@@ -63,11 +63,11 @@ function Share({ card, before, by }: { card: RateCard; before?: RateCard; by: st
   const shot = useRef<ComponentRef<typeof View>>(null);
   const text = `*${title[language]}, ${day(card.date)}*\n${card.lines.map((l) => rateText(l, language)).join('\n')}\n${perKg[language]}\n${by}`;
   const asText = () => {
-    if (isDemo) return notify('In the real app this opens WhatsApp');
+    if (isSample()) return notify('In the real app this opens WhatsApp');
     Linking.openURL(`https://wa.me/?text=${encodeURIComponent(text)}`).catch(() => notify("Couldn't open WhatsApp"));
   };
   const asPicture = async () => {
-    if (isDemo) return notify('In the real app this shares the card as a picture');
+    if (isSample()) return notify('In the real app this shares the card as a picture');
     try { await Sharing.shareAsync(await captureRef(shot, { format: 'png', quality: 1 }), { mimeType: 'image/png' }); }
     catch { notify("Couldn't share the picture. Try sending it as text."); }
   };
@@ -105,7 +105,7 @@ export function RatesSheet() {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{grades.map((l) => <Chip key={key(l)} label={gradeText(l)} on={key(l) === key(now)} onPress={() => setChosen(key(l))} />)}</View>
       <Segments value={span} onChange={setSpan} options={spans} />
       {points.length > 1 ? <RateChart key={key(now) + span} points={points} /> : <T size={16} tone={color.inkSoft}>The chart starts once there are two days of rates.</T>}
-      {isDemo && <T size={15} tone={color.inkSoft}>Sample figures for the preview, not real market rates.</T>}
+      {isSample() && <T size={15} tone={color.inkSoft}>Sample figures for the preview, not real market rates.</T>}
       <View>
         {[...points].reverse().slice(0, 7).map((p) => (
           <View key={p.date} style={styles.day}>
@@ -133,7 +133,7 @@ export function RateTeaser({ onRates, onDesk }: { onRates: () => void; onDesk?: 
         <Press onPress={onRates} give={0.985} accessibilityLabel="See the isabgol rate" style={{ gap: 8 }}>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
             <T size={19} weight="bold">Isabgol rate</T>
-            <T size={15} tone={color.inkSoft}>{when(card.date)}{isDemo ? ', sample' : ''}</T>
+            <T size={15} tone={color.inkSoft}>{when(card.date)}{isSample() ? ', sample' : ''}</T>
           </View>
           {card.lines.slice(0, 3).map((l) => {
             const old = rates[1]?.lines.find((b) => key(b) === key(l));

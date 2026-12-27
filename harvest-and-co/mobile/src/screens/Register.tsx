@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeInRight } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { api, isDemo, type Contact, type Role } from '../api';
+import { api, isSample, type Contact, type Role } from '../api';
 import { useSession } from '../session';
 import { color, gutter } from '../theme';
 import { Button, ErrorText, Field, Press, T } from '../ui/basics';
@@ -68,7 +68,7 @@ export function Register() {
             <CompanyFields value={company} onChange={setCompany} />
             {role !== 'broker' && (
               <Field label="Broker code" autoCapitalize="characters" autoCorrect={false} maxLength={6} value={brokerCode} onChangeText={(t) => setBrokerCode(t.toUpperCase())}
-                hint={isDemo ? 'Your broker gives you this. In this preview, use ISAB01.' : 'Your broker gives you this'} />
+                hint={isSample() ? 'Your broker gives you this. In this preview, use ISAB01.' : 'Your broker gives you this'} />
             )}
             <ContactFields value={chosen} onChange={setContact} />
             <ErrorText>{error}</ErrorText>

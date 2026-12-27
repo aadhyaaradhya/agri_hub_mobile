@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { api, type Contact, type Grade, type Inquiry, type Offer, type Person, type Role } from '../api';
+import { api, isDemo, isSample, type Contact, type Grade, type Inquiry, type Offer, type Person, type Role } from '../api';
 import { ago, gradeText, gstState, KG_PER_LOT, KG_PER_TON, lotsText, quantityText, rupees } from '../format';
 import { isBroker, isSupplier, useSession } from '../session';
 import { color } from '../theme';
 import { Button, ErrorText, Field, Press, Segments, T } from '../ui/basics';
+import { BackupPanel } from '../ui/backup';
 import { blankCompany, CompanyFields, companyReady, StillNeeded } from '../ui/companyForm';
 import { Chip, GradePicker, gradeReady } from '../ui/grades';
 import { roleLabel } from '../ui/rows';
@@ -212,6 +213,7 @@ export function Account({ close }: { close: () => void }) {
         {me?.gstin ? <Fact label="GST number" value={me.gstin} /> : null}
         {me?.brokerName ? <Fact label="Your broker" value={me.brokerName} /> : null}
       </View>
+      <BackupPanel />
       {isBroker(me) && me?.dealMode ? (
         <View style={{ gap: 8 }}>
           <T size={20} weight="bold">New deals start as</T>
@@ -230,7 +232,7 @@ export function Account({ close }: { close: () => void }) {
         </View>
       ) : null}
       {!isBroker(me) && <T size={16} tone={color.inkSoft}>{isSupplier(me) ? 'Only you and your broker see your asking price. Buyers see quantities, never names or prices.' : 'Only you see the prices your broker sends you. Suppliers never see your name.'}</T>}
-      <Button label="Log out" look="danger" onPress={() => { close(); signOut(); }} />
+      <Button label={isDemo && !isSample() ? 'Close my book' : 'Log out'} look="danger" onPress={() => { close(); signOut(); }} />
       {leaving ? (
         <View style={{ gap: 10 }}>
           <T size={17}>This deletes your name, mobile number and messages for good.{isBroker(me) ? '' : ` If you have finished deals, ${me?.brokerName} keeps your company name and GST number, because tax records must be kept.`}</T>
@@ -240,7 +242,7 @@ export function Account({ close }: { close: () => void }) {
             <Button label="Delete it" look="danger" style={{ flex: 1 }} busy={wait} onPress={leave} />
           </View>
         </View>
-      ) : <Press onPress={() => setLeaving(true)} style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><T size={16} weight="medium" tone={color.danger}>Delete my account</T></Press>}
+      ) : isDemo ? null : <Press onPress={() => setLeaving(true)} style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><T size={16} weight="medium" tone={color.danger}>Delete my account</T></Press>}
     </>
   );
 }

@@ -2,11 +2,12 @@ import { day, gstCheckDigit, indiaDate, isValidGstin, rupees, shortfall } from '
 import { dealView, moneyView } from '../deal';
 import { demoMessages, say, takeAnswer } from './demoMessages';
 import { demoRates, putRates, takeRates } from './demoRates';
-import { clearLocal, loadLocal, saveLocal } from './device';
+import { chooseBook, chosenBook, clearSample, loadLocal, saveLocal, type Book } from './device';
 import type { Api, Booking, Contact, BrokerMatch, BuyerMatch, Grade, GradeTotal, Inquiry, MatchStatus, Me, Offer, Payment, Person, Product, Quote, Sample } from './types';
 
 /**
- * Starts with sample data, so the app can be tried without a server. Changes are kept on this phone only (device.ts).
+ * The app without a server. It holds one of two books: the sample, for trying things out, or the person's own.
+ * Changes are kept on this phone only (device.ts).
  * This is NOT where rules are enforced: the real ones live in the .NET API.
  */
 export const demoAccounts = [
@@ -108,17 +109,82 @@ function put(s: Snapshot) {
   putRates(s.rates);
 }
 let phone = '';
+/** The sample as it was before anyone changed it. */
 let fresh = '';
+let book: Book = 'sample';
+const keep = () => saveLocal(book, snapshot());
+
+/** True while the lists hold the invented companies, so the screens can say so. */
+export const isSampleBook = () => book === 'sample';
+
+/** An empty book for real use. It never replaces one that is already there. */
+export async function startBook(o: { name: string; company: string; phone: string }) {
+  if (await loadLocal<Snapshot>('own')) throw new Error('This phone already has a book. Open that one.');
+  book = 'own';
+  put({ phone: o.phone, nextId: 1, people: [], offers: [], inquiries: [], samples: [], matches: [], owner: { ...owner, ...o, roles: ['broker'], brokerCode: null, dealMode: 'trader' },
+    contacts: [[o.phone, { whatsApp: false, dailyRate: false, language: 'gu' }]], messages: [], rates: { cards: [], sources: [], reports: [], nextReport: 1 } });
+  await keep();
+  await chooseBook('own');
+}
+
+/** Whose book this phone holds, or null when there is none. */
+export async function ownBook() {
+  const kept = await loadLocal<Snapshot>('own');
+  return kept ? { name: kept.owner.name!, company: kept.owner.company! } : null;
+}
+export async function openOwnBook() {
+  const kept = await loadLocal<Snapshot>('own');
+  if (!kept) throw new Error('There is no book on this phone yet.');
+  book = 'own';
+  put({ ...kept, phone: kept.owner.phone });
+  await chooseBook('own');
+  await keep();
+}
+export async function openSample() {
+  if (book === 'sample') return;
+  const kept = await loadLocal<Snapshot>('sample');
+  book = 'sample';
+  put({ ...(kept ?? (JSON.parse(fresh) as Snapshot)), phone: '' });
+  await chooseBook('sample');
+}
+
+const FORMAT = 'harvest-and-co-book';
+/** The whole book as text. Meant to be read by the server too, when the data moves there. */
+export const backupText = () => JSON.stringify({ format: FORMAT, version: 1, savedAt: new Date().toISOString(), book: snapshot() });
+
+/** Reads a backup without changing anything, so the person can see what is in it first. */
+export function readBackup(text: string) {
+  try {
+    const b = JSON.parse(text) as { format: string; version: number; savedAt: string; book: Snapshot };
+    const s = b.book;
+    const lists = [s.people, s.offers, s.inquiries, s.samples, s.matches, s.contacts, s.messages, s.rates.cards, s.rates.sources, s.rates.reports];
+    if (b.format !== FORMAT || b.version !== 1 || !lists.every(Array.isArray) || !s.owner.phone || !Number.isInteger(s.nextId)) throw new Error();
+    // Every record must point at one that is in the file, or a list would break later.
+    const has = (list: { id: string }[]) => { const ids = new Set(list.map((x) => x.id)); return (x: string) => ids.has(x); };
+    const person = has(s.people), lot = has(s.offers), wish = has(s.inquiries);
+    if (!s.offers.every((o) => person(o.supplierId)) || !s.inquiries.every((i) => person(i.buyerId)) || !s.samples.every((x) => lot(x.offerId)) || !s.matches.every((m) => lot(m.offerId) && wish(m.inquiryId))) throw new Error();
+    return { savedAt: b.savedAt, company: s.owner.company!, people: s.people.length, lots: s.offers.length, demands: s.inquiries.length, deals: s.matches.filter((m) => m.status === 'booked').length, book: s };
+  } catch {
+    throw new Error("This isn't a Harvest & Co. backup, or the file is damaged. Nothing was changed.");
+  }
+}
+export type Backup = ReturnType<typeof readBackup>;
+export async function restoreBackup(b: Backup) {
+  book = 'own';
+  put({ ...b.book, phone: b.book.owner.phone });
+  await keep();
+  await chooseBook('own');
+}
 
 /** Forgets what was entered on this phone and goes back to the sample data. */
-export async function resetDemo() { put(JSON.parse(fresh)); await clearLocal(); }
+export async function resetDemo() { await openSample(); put(JSON.parse(fresh)); await clearSample(); }
 
 /** Saves after every action, also one that ends in an error message. */
 export function demoApi(): Api {
   const api = memoryApi() as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>;
   for (const [name, call] of Object.entries(api)) {
     if (name === 'restore') continue;
-    api[name] = async (...a) => { try { return await call(...a); } finally { await saveLocal(snapshot()); } };
+    api[name] = async (...a) => { try { return await call(...a); } finally { await keep(); } };
   }
   return api as unknown as Api;
 }
@@ -155,13 +221,17 @@ function memoryApi(): Api {
     },
     async restore() {
       fresh = JSON.stringify(snapshot());
-      const kept = await loadLocal<Snapshot>();
+      if ((await chosenBook()) === 'own') {
+        const mine = await loadLocal<Snapshot>('own');
+        if (mine) { book = 'own'; put(mine); return phone ? whoAmI() : null; }
+      }
+      const kept = await loadLocal<Snapshot>('sample');
       if (!kept) return null;
       try { put(kept); } catch { await resetDemo(); }
       return phone ? whoAmI() : null;
     },
     async signOut() { phone = ''; },
-    async deleteAccount() { await wait(null); throw new Error("Accounts can't be deleted in this preview."); },
+    async deleteAccount() { await wait(null); throw new Error("This version has no account to delete. Uninstalling the app erases everything on this phone, so take a backup first."); },
     me: () => wait(whoAmI()),
     async register(body) {
       await wait(null);
@@ -325,7 +395,7 @@ const quoteMessage = (m: StoredMatch) => toBuyer(m.id, 'price_quote', (p, grade,
 });
 
 /** In the preview, a tap on a message button answers the way that person would from WhatsApp. */
-export async function demoTap(messageId: string, button: number) { answerAs(messageId, button); await saveLocal(snapshot()); }
+export async function demoTap(messageId: string, button: number) { answerAs(messageId, button); await keep(); }
 function answerAs(messageId: string, button: number) {
   const tapped = takeAnswer(messageId, button);
   if (!tapped) return;

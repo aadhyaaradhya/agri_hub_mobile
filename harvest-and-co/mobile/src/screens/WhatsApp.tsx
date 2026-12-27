@@ -1,5 +1,5 @@
 import { Linking, StyleSheet, Switch, View } from 'react-native';
-import { demoTap, isDemo, type Contact, type Language, type Message } from '../api';
+import { demoTap, isDemo, isSample, type Contact, type Language, type Message } from '../api';
 import { ago } from '../format';
 import { useSession } from '../session';
 import { color } from '../theme';
@@ -39,7 +39,7 @@ const ticks: Record<Message['status'], string> = { queued: 'Sending', test: 'Tes
 
 export function Bubble({ message }: { message: Message }) {
   const { refresh, notify } = useSession();
-  const canTap = isDemo && message.buttons.length > 0 && !message.answer;
+  const canTap = isSample() && message.buttons.length > 0 && !message.answer;
   return (
     <View style={{ gap: 4 }}>
       <View style={styles.bubble}>
@@ -67,7 +67,7 @@ export function MessagesSheet() {
     <>
       {!connected && (
         <View style={styles.notice}>
-          <T size={16}>{isDemo ? "Nothing is really sent in this preview. Tap a button under a message to answer as that person would." : "WhatsApp isn't connected yet, so messages are only written here. Add your Meta business details on the server to start sending."}</T>
+          <T size={16}>{isSample() ? "Nothing is really sent in this preview. Tap a button under a message to answer as that person would." : isDemo ? "These messages are only written here. Nothing is sent to anyone, because this version has no server." : "WhatsApp isn't connected yet, so messages are only written here. Add your Meta business details on the server to start sending."}</T>
         </View>
       )}
       {messages.length === 0 && <Empty title="No messages yet" body="Each step of a deal writes one here." />}
@@ -106,7 +106,7 @@ export function Invite() {
     en: `Hello, join our app to buy and sell isabgol.${link}\nLog in with your mobile number and enter this broker code: ${me?.brokerCode}\n${me?.name}`,
   }[me?.language ?? 'gu'];
   const send = () => {
-    if (isDemo) return notify('In the real app this opens WhatsApp');
+    if (isSample()) return notify('In the real app this opens WhatsApp');
     Linking.openURL(`https://wa.me/?text=${encodeURIComponent(text)}`).catch(() => notify("Couldn't open WhatsApp"));
   };
   return (

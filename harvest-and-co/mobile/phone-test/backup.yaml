@@ -1,0 +1,7 @@
+# Making a backup must open the phone's share screen.
+appId: com.isabgolbroker.app
+---
+- launchApp: { stopApp: true, clearState: false }
+- extendedWaitUntil: { visible: "Send a backup", timeout: 90000 }
+- tapOn: "Send a backup"
+- extendedWaitUntil: { visible: ".*HarvestAndCo-backup.*", timeout: 20000 }
