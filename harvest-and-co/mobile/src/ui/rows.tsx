@@ -49,7 +49,7 @@ export function InquiryRow({ inquiry, onPress }: { inquiry: Inquiry; onPress: ()
   );
 }
 
-const roleName = { supplier: 'Supplier', buyer: 'Buyer', broker: 'Broker', superadmin: 'Owner' };
+const roleName = { supplier: 'Supplier', buyer: 'Buyer', broker: 'Broker', superadmin: 'Owner', partner: 'Partner' };
 export const roleLabel = (p: Person) => roleName[p.role];
 
 export function PersonRow({ person, onPress }: { person: Person; onPress: () => void }) {
@@ -63,6 +63,7 @@ export function PersonRow({ person, onPress }: { person: Person; onPress: () => 
         <T size={15} tone={color.inkSoft} numberOfLines={1}>{roleLabel(person)}, {person.city}</T>
       </View>
       {waiting && <View style={styles.review}><T size={15} weight="semibold" tone={color.white}>Review</T></View>}
+      {person.status === 'blocked' && <T size={15} tone={color.danger}>Blocked</T>}
       {person.status === 'rejected' && <T size={15} tone={color.danger}>Rejected</T>}
     </Press>
   );

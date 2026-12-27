@@ -6,8 +6,10 @@ appId: com.isabgolbroker.app
 - tapOn: "Start my own book"
 - tapOn: { text: "Your name", index: 1 }
 - inputText: "Test Partner"
+- hideKeyboard
 - tapOn: { text: "Company name", index: 1 }
 - inputText: "Partner Co"
+- hideKeyboard
 - tapOn: { text: "Your mobile number", index: 1 }
 - inputText: "9811111111"
 - hideKeyboard
@@ -17,6 +19,7 @@ appId: com.isabgolbroker.app
 - tapOn: "Add a person"
 - tapOn: { text: "Mobile number", index: 1 }
 - inputText: "9812345678"
+- hideKeyboard
 - tapOn: { text: "GST number", index: 1 }
 - inputText: "24ABCDE1234F1Z6"
 - hideKeyboard

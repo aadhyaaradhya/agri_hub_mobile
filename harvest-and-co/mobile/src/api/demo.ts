@@ -337,6 +337,13 @@ function memoryApi(): Api {
     }),
     messages: () => wait({ connected: false, messages: [...demoMessages].reverse() }),
     async setDealMode(mode) { owner.dealMode = mode; await wait(null); },
+    async setMyBrokerage(perKg) { owner.brokeragePerKg = perKg; await wait(null); },
+    // Partners and blocking need the server: one phone has only one person.
+    admin: () => wait({ brokeragePerKg: owner.brokeragePerKg ?? 1, partners: [], users: [], log: [] }),
+    async setUsualBrokerage(perKg) { owner.brokeragePerKg = perKg; await wait(null); },
+    async addPartner() { throw new Error('Partners need the server version of the app.'); },
+    async removePartner() { throw new Error('Partners need the server version of the app.'); },
+    async setBlocked() { throw new Error('Blocking needs the server version of the app.'); },
     async sendQuote(matchId, { validHours, ...q }) {
       const m = matchOf(matchId);
       m.quote = { ...q, quantityKg: m.quantityKg, total: m.quantityKg * (q.pricePerKg + q.brokeragePerKg), status: 'sent', validUntil: new Date(Date.now() + validHours * 3_600_000).toISOString() };

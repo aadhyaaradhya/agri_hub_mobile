@@ -16,12 +16,13 @@ import { MoneyCard, MoneySheet, SaleRow } from './Deals';
 import { BuyerSampleRow, BuyerSampleSheet, buyerTitle, MatchRow, MatchSheet, nextStep, SupplierSampleRow, SupplierSampleSheet } from './Matches';
 import { RateDeskSheet, RatesSheet, RateTeaser } from './Rates';
 import { MessagesSheet } from './WhatsApp';
+import { AdminSheet } from './Admin';
 import { BackupPanel } from '../ui/backup';
 import { Account, AddPerson, AddStock, InquirySheet, OfferSheet, PersonSheet } from './sheets';
 
 type Tab = 'home' | 'supply' | 'demand' | 'matches' | 'people';
 type Open =
-  | { kind: 'supply' | 'demand' | 'addPerson' | 'account' | 'money' | 'messages' | 'rates' | 'desk' }
+  | { kind: 'supply' | 'demand' | 'addPerson' | 'account' | 'money' | 'messages' | 'rates' | 'desk' | 'admin' }
   | { kind: 'offer'; offer: Offer }
   | { kind: 'inquiry'; inquiry: Inquiry }
   | { kind: 'person'; person: Person }
@@ -68,6 +69,7 @@ function sheetTitle(sheet: Open, broker: boolean) {
     case 'demand': return broker ? 'Add demand' : 'Add inquiry';
     case 'addPerson': return 'Add a person';
     case 'account': return 'Your account';
+    case 'admin': return 'Admin panel';
     case 'offer': return sheet.offer.supplierCompany ?? 'Your lot';
     case 'inquiry': return sheet.inquiry.buyerCompany ?? 'Your inquiry';
     case 'person': return sheet.person.company;
@@ -85,7 +87,8 @@ function SheetBody({ sheet, close, toMatches, open }: { sheet: Open; close: () =
   switch (sheet.kind) {
     case 'supply': case 'demand': return <AddStock kind={sheet.kind} close={close} />;
     case 'addPerson': return <AddPerson close={close} />;
-    case 'account': return <Account close={close} />;
+    case 'account': return <Account close={close} openAdmin={() => open({ kind: 'admin' })} />;
+    case 'admin': return <AdminSheet />;
     case 'offer': return <OfferSheet offer={sheet.offer} close={close} />;
     case 'inquiry': return <InquirySheet inquiry={sheet.inquiry} close={close} toMatches={toMatches} />;
     case 'person': return <PersonSheet person={sheet.person} close={close} />;

@@ -143,3 +143,14 @@ The rules are in `api/Rates.cs`:
 
 GST invoices, an inbox for messages people type to the WhatsApp number (they get an automatic answer), exporting reports, and separate billing of brokerage.
 For now one mobile number has one role and one broker.
+
+## Who can do what
+
+| Role | Can do |
+|---|---|
+| Super admin (`Owner:Phone`) | Everything in the owner's business, plus the admin panel: partners, all users, the usual brokerage, and who changed what |
+| Partner | Everything in the owner's business. No admin panel |
+| Broker | Their own separate business on the app: their suppliers, buyers, deals and brokerage. Free, after approval by the owner or a partner |
+| Supplier, buyer | Only their own lots, inquiries and deals |
+
+The server checks all of this (`Helpers.Actor` and `Admin.cs`). Hiding a button in the app is never the only protection.

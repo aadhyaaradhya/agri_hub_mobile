@@ -16,6 +16,9 @@ public class Data
     public List<RateReport> RateReports { get; set; } = [];
     public List<RateCard> RateCards { get; set; } = [];
     public List<Session> Sessions { get; set; } = [];
+    public List<LogEntry> Log { get; set; } = [];
+    /// <summary>Always one.</summary>
+    public List<AppSettings> Settings { get; set; } = [];
     public DailyJobs Jobs { get; set; } = new();
 }
 
@@ -56,6 +59,8 @@ public class Store(IStorage storage)
     public List<RateCard> RateCards => _data.RateCards;
     public List<Session> Sessions => _data.Sessions;
     public DailyJobs Jobs => _data.Jobs;
+    public List<LogEntry> Log => _data.Log;
+    public AppSettings Settings { get { if (_data.Settings.Count == 0) _data.Settings.Add(new()); return _data.Settings[0]; } }
 
     public long BookedKg(Offer o) => Matches.Where(m => m.OfferId == o.Id && m.Status == MatchStatus.Booked).Sum(m => m.QuantityKg);
     public long BookedKg(Inquiry i) => Matches.Where(m => m.InquiryId == i.Id && m.Status == MatchStatus.Booked).Sum(m => m.QuantityKg);

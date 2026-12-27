@@ -1,0 +1,32 @@
+name: Server tests
+on:
+  push:
+    branches: [main, harvest-and-co]
+    paths: ['harvest-and-co/api/**', 'harvest-and-co/api-tests/**', '.github/workflows/server.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: isabgol_test
+          POSTGRES_PASSWORD: only-for-this-test
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: With a file
+        run: dotnet run
+        working-directory: harvest-and-co/api-tests
+      - name: With PostgreSQL
+        run: dotnet run
+        working-directory: harvest-and-co/api-tests
+        env:
+          TEST_DATABASE: Host=localhost;Database=isabgol_test;Username=postgres;Password=only-for-this-test

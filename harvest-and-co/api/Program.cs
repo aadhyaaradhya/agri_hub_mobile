@@ -71,6 +71,7 @@ app.MapPost("/auth/verify", (VerifyRequest body, OtpService otp, Store store) =>
 });
 
 var signedIn = app.MapGroup("").RequireAuthorization();
+signedIn.KeepHistory();
 
 signedIn.MapPost("/auth/signout", (ClaimsPrincipal who, Store store) => store.Write(s =>
 {
@@ -267,6 +268,7 @@ signedIn.MapGet("/market", (ClaimsPrincipal who, Store store) => store.Read(s =>
     return Results.Ok(new MarketView(grades.Sum(g => g.SupplyKg), grades.Sum(g => g.DemandKg), grades));
 }));
 
+signedIn.MapAdmin();
 signedIn.MapMatching();
 signedIn.MapDeals();
 signedIn.MapMessages();

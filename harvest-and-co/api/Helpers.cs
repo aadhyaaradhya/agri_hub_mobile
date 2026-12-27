@@ -14,14 +14,16 @@ public static class Helpers
     };
 
     // The signed-in user, only if approved. Everything past registration goes through this.
+    // A partner comes back as the owner they work with, so every rule treats the two alike. Admin.cs asks for the real person instead.
     public static User? Actor(Store s, ClaimsPrincipal who)
     {
         var phone = PhoneOf(who);
-        return s.Users.Find(u => u.Phone == phone && u.Status == AccountStatus.Approved);
+        var user = s.Users.Find(u => u.Phone == phone && u.Status == AccountStatus.Approved);
+        return user is not null && user.Is(Role.Partner) ? s.Users.Find(u => u.Id == user.BrokerId && u.Status == AccountStatus.Approved) : user;
     }
 
     public static bool Manages(User me, User other) =>
-        other.BrokerId == me.Id || (me.Is(Role.SuperAdmin) && other.Is(Role.Broker) && other.Id != me.Id);
+        (other.BrokerId == me.Id && !other.Is(Role.Partner)) || (me.Is(Role.SuperAdmin) && other.Is(Role.Broker) && other.Id != me.Id);
 
     public static User? PartyFor(Store s, User broker, Guid? id, Role role) =>
         s.Users.Find(u => u.Id == id && u.BrokerId == broker.Id && u.Is(role) && u.Status == AccountStatus.Approved);
@@ -29,9 +31,13 @@ public static class Helpers
     public static MeView Me(Store s, string phone)
     {
         var u = s.Users.Find(x => x.Phone == phone);
-        if (u is null) return new MeView(phone, "new", [], null, null, null, null, null, null, null, false, null, false, null);
+        if (u is null) return new MeView(phone, "new", [], null, null, null, null, null, null, null, false, null, false, null, null);
         var broker = s.Users.Find(b => b.Id == u.BrokerId);
-        return new MeView(phone, Text(u.Status), u.Roles.Select(r => Text(r)), u.Name, u.Company, u.City, u.Gstin, broker?.Name, u.BrokerCode, u.Is(Role.Broker) ? Text(u.DealMode) : null, u.WhatsApp, u.Language, u.DailyRate, u.RejectReason);
+        // The business they run: their own, or the owner's for a partner.
+        var runs = u.Is(Role.Broker) ? u : u.Is(Role.Partner) ? broker : null;
+        IEnumerable<string> roles = u.Is(Role.Partner) ? [Text(Role.Partner), Text(Role.Broker)] : u.Roles.Select(r => Text(r));
+        return new MeView(phone, Text(u.Status), roles, u.Name, u.Company, u.City, u.Gstin, runs is null ? broker?.Name : null, runs?.BrokerCode, runs is null ? null : Text(runs.DealMode), u.WhatsApp, u.Language, u.DailyRate, u.RejectReason,
+            runs is null ? null : runs.BrokeragePerKg ?? s.Settings.BrokeragePerKg);
     }
 
     public static PartyView PartyOf(User u) => new(u.Id, Text(u.Roles[0]), Text(u.Status), u.Name, u.Company, u.City, u.Gstin, u.Phone, u.CreatedAt);

@@ -11,8 +11,16 @@ public static class Deals
         api.MapPut("/settings", (SettingsRequest body, ClaimsPrincipal who, Store store) => store.Write(s =>
         {
             if (Actor(s, who) is not { } me || !me.Is(Role.Broker)) return Forbidden();
-            if (Parse<DealMode>(body.DealMode) is not { } mode) return Problem("Choose trader or broker.");
-            me.DealMode = mode;
+            if (body.DealMode is not null)
+            {
+                if (Parse<DealMode>(body.DealMode) is not { } mode) return Problem("Choose trader or broker.");
+                me.DealMode = mode;
+            }
+            if (body.BrokeragePerKg is { } brokerage)
+            {
+                if (!ValidBrokerage(brokerage)) return Problem("Enter the brokerage per kg.");
+                me.BrokeragePerKg = brokerage;
+            }
             return Results.NoContent();
         }));
 
@@ -200,7 +208,7 @@ public static class Deals
 
     internal static bool Settled(Match m) => m.Deal is not { } d || Stage(m, d) == "closed";
 
-    static bool ValidBrokerage(decimal value) => value is >= 0 and <= 1000 && decimal.Round(value, 2) == value;
+    internal static bool ValidBrokerage(decimal value) => value is >= 0 and <= 1000 && decimal.Round(value, 2) == value;
     static Terms? TermsOf(TermsRequest? body) =>
         Parse<TermsKind>(body?.Kind) is not { } kind ? null
         : kind != TermsKind.Days ? new Terms(kind, 0)

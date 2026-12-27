@@ -2,7 +2,7 @@ name: Android test APK
 on:
   push:
     branches: [main, harvest-and-co]
-    paths: ['harvest-and-co/mobile/**', '.github/workflows/android-apk.yml']
+    paths: ['harvest-and-co/mobile/**', '!harvest-and-co/mobile/phone-test/**', '.github/workflows/android-apk.yml']
   workflow_dispatch:
 permissions:
   contents: read

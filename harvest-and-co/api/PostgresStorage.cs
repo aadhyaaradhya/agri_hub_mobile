@@ -28,12 +28,16 @@ public class PostgresStorage : IStorage
         Of("rate_reports", d => d.RateReports, x => x.Id.ToString()),
         Of("rate_cards", d => d.RateCards, x => $"{x.BrokerId}:{x.Date:yyyy-MM-dd}"),
         Of("sessions", d => d.Sessions, x => x.TokenHash),
+        Of("log", d => d.Log, x => x.Id.ToString()),
+        Of("settings", d => d.Settings, _ => "app"),
     ];
+
+    static string Create(IEnumerable<Table> tables) => string.Join("\n", tables.Select(t => $"create table {t.Name} (id text primary key, seq bigint generated always as identity, data jsonb not null, updated_at timestamptz not null default now());"));
 
     /// <summary>Steps are only ever added to the end. Each runs once.</summary>
     static readonly string[] Migrations =
     [
-        string.Join("\n", Tables.Select(t => $"create table {t.Name} (id text primary key, seq bigint generated always as identity, data jsonb not null, updated_at timestamptz not null default now());"))
+        Create(Tables[..10])
         + """
 
           create table server (only_row boolean primary key default true check (only_row), owner uuid, jobs jsonb not null default '{}');
@@ -45,6 +49,7 @@ public class PostgresStorage : IStorage
           create unique index samples_offer on samples ((data->>'OfferId'));
           create index matches_offer on matches ((data->>'OfferId'));
           """,
+        Create(Tables[10..12]),
     ];
 
     readonly NpgsqlDataSource _source;

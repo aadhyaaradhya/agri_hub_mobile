@@ -1,7 +1,8 @@
 namespace IsabgolBroker.Api;
 
-public enum Role { SuperAdmin, Broker, Supplier, Buyer }
-public enum AccountStatus { Pending, Approved, Rejected, Deleted }
+/// <summary>Partner: works as the owner's business in everything, but has none of the super admin's controls.</summary>
+public enum Role { SuperAdmin, Broker, Supplier, Buyer, Partner }
+public enum AccountStatus { Pending, Approved, Rejected, Deleted, Blocked }
 
 /// <summary>One person, identified by mobile number.</summary>
 public class User
@@ -24,6 +25,10 @@ public class User
 
     /// <summary>For a broker: how new deals start. Each deal can still use the other way.</summary>
     public DealMode DealMode { get; set; } = DealMode.Trader;
+
+    /// <summary>For a broker: their own usual brokerage. Null follows the super admin's setting.</summary>
+    public decimal? BrokeragePerKg { get; set; }
+
     /// <summary>They agreed to WhatsApp messages. Sending STOP turns this off.</summary>
     public bool WhatsApp { get; set; }
     public string Language { get; set; } = "en";
@@ -236,6 +241,25 @@ public class RateCard
     public required List<RateLine> Lines { get; init; }
     public required RateAudience Audience { get; init; }
     public DateTimeOffset PublishedAt { get; init; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>What the super admin sets for everyone. A booked deal keeps the figures it was booked with.</summary>
+public class AppSettings
+{
+    /// <summary>What a new deal suggests from each side, in rupees.</summary>
+    public decimal BrokeragePerKg { get; set; } = 1;
+}
+
+/// <summary>One change someone made. BrokerId is whose business it was in.</summary>
+public class LogEntry
+{
+    public Guid Id { get; init; } = Guid.NewGuid();
+    public DateTimeOffset At { get; init; } = DateTimeOffset.UtcNow;
+    public required Guid BrokerId { get; init; }
+    public required Guid UserId { get; init; }
+    public required string Who { get; init; }
+    public required string Action { get; init; }
+    public required string Detail { get; init; }
 }
 
 public class Session

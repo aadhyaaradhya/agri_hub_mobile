@@ -23,6 +23,7 @@ const Context = createContext<Session | null>(null);
 export const useSession = () => useContext(Context)!;
 
 export const isBroker = (me: Me | null) => !!me?.roles.includes('broker');
+export const isAdmin = (me: Me | null) => !!me?.roles.includes('superadmin');
 export const isSupplier = (me: Me | null) => !!me?.roles.includes('supplier');
 
 export function SessionProvider({ children }: { children: ReactNode }) {

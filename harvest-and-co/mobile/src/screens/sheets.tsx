@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { api, isDemo, isSample, type Contact, type Grade, type Inquiry, type Offer, type Person, type Role } from '../api';
 import { ago, gradeText, gstState, KG_PER_LOT, KG_PER_TON, lotsText, quantityText, rupees } from '../format';
-import { isBroker, isSupplier, useSession } from '../session';
+import { isAdmin, isBroker, isSupplier, useSession } from '../session';
 import { color } from '../theme';
 import { Button, ErrorText, Field, Press, Segments, T } from '../ui/basics';
 import { BackupPanel } from '../ui/backup';
@@ -136,6 +136,8 @@ export function InquirySheet({ inquiry, close, toMatches }: { inquiry: Inquiry; 
 }
 
 export function PersonSheet({ person, close }: { person: Person; close: () => void }) {
+  const { me } = useSession();
+  const [blocking, setBlocking] = useState(false);
   const { busy, error, run } = useAction(close);
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
@@ -150,6 +152,17 @@ export function PersonSheet({ person, close }: { person: Person; close: () => vo
         <Fact label="GST state" value={gstState(person.gstin) ?? 'Unknown'} />
       </View>
       <Ledger person={person} />
+      {isAdmin(me) && !isDemo && person.status === 'blocked' && <><ErrorText>{error}</ErrorText><Button label="Unblock" look="quiet" busy={!!busy} onPress={() => run('unblock', () => api.setBlocked(person.id, false), `${person.company} can use the app again`)} /></>}
+      {isAdmin(me) && !isDemo && person.status === 'approved' && (blocking ? (
+        <>
+          <T size={16}>They are logged out at once and can't use the app until you unblock them. Their deals stay in your book.</T>
+          <ErrorText>{error}</ErrorText>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Button label="Keep" look="quiet" style={{ flex: 1 }} disabled={!!busy} onPress={() => setBlocking(false)} />
+            <Button label="Block now" look="danger" style={{ flex: 1 }} busy={!!busy} onPress={() => run('block', () => api.setBlocked(person.id, true), `${person.company} is blocked`)} />
+          </View>
+        </>
+      ) : <Press onPress={() => setBlocking(true)} style={{ minHeight: 44, justifyContent: 'center' }}><T size={16} weight="medium" tone={color.danger}>Block this account</T></Press>)}
       {person.status === 'pending' && (
         <>
           <T size={16} tone={color.inkSoft}>The app has checked this number for typing mistakes only. Look it up on the GST portal before you approve.</T>
@@ -193,7 +206,22 @@ export function AddPerson({ close }: { close: () => void }) {
   );
 }
 
-export function Account({ close }: { close: () => void }) {
+/** Each broker's own usual brokerage. It only fills in the booking form. */
+function MyBrokerage() {
+  const { me } = useSession();
+  const { busy, error, run } = useAction();
+  const now = me?.brokeragePerKg ?? 1;
+  const [rate, setRate] = useState(String(now));
+  return (
+    <View style={{ gap: 8 }}>
+      <Field label="Your usual brokerage" prefix="₹" suffix="per kg" keyboardType="decimal-pad" value={rate} onChangeText={(t) => setRate(decimalText(t, 2))} maxLength={7} hint="From each side, on deals booked as broker. You can change it on any deal." />
+      {rate !== '' && Number(rate) !== now && <Button label="Save my brokerage" look="quiet" busy={!!busy} onPress={() => run('rate', () => api.setMyBrokerage(Number(rate)), 'Brokerage saved')} />}
+      <ErrorText>{error}</ErrorText>
+    </View>
+  );
+}
+
+export function Account({ close, openAdmin }: { close: () => void; openAdmin: () => void }) {
   const { me, signOut, deleteAccount } = useSession();
   const [leaving, setLeaving] = useState(false);
   const [wait, setWait] = useState(false);
@@ -213,12 +241,14 @@ export function Account({ close }: { close: () => void }) {
         {me?.gstin ? <Fact label="GST number" value={me.gstin} /> : null}
         {me?.brokerName ? <Fact label="Your broker" value={me.brokerName} /> : null}
       </View>
+      {isAdmin(me) && !isDemo && <Button label="Admin panel" onPress={openAdmin} />}
       <BackupPanel />
       {isBroker(me) && me?.dealMode ? (
         <View style={{ gap: 8 }}>
           <T size={20} weight="bold">New deals start as</T>
           <Segments value={me.dealMode} onChange={(mode) => run('mode', () => api.setDealMode(mode), `New deals start as ${mode}`)} options={modes} />
           <T size={16} tone={color.inkSoft}>{modeHint[me.dealMode]} You can still switch on each deal.</T>
+          <MyBrokerage />
         </View>
       ) : null}
       {me && <ContactFields value={{ whatsApp: me.whatsApp, dailyRate: me.dailyRate, language: me.language ?? 'gu' }} onChange={(c) => run('whatsapp', () => api.setWhatsApp(c), c.whatsApp ? 'WhatsApp updates saved' : 'WhatsApp updates are off')} />}

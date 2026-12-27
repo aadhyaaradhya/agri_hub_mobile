@@ -58,7 +58,7 @@ export function QuoteForm({ match, done }: { match: BrokerMatch; done: () => voi
   const { busy, error, run } = useAction(done);
   const [mode, setMode] = useState<DealMode>(me?.dealMode ?? 'trader');
   const [price, setPrice] = useState(match.quote ? String(match.quote.pricePerKg) : '');
-  const [brokerage, setBrokerage] = useState('1');
+  const [brokerage, setBrokerage] = useState(String(me?.brokeragePerKg ?? 1));
   const [hours, setHours] = useState('24');
   const [checking, setChecking] = useState(false);
   const extra = mode === 'broker' ? Number(brokerage || 0) : 0;
@@ -121,8 +121,8 @@ export function BookForm({ match, free }: { match: BrokerMatch; free: number }) 
   const [tons, setTons] = useState(String(match.quantityKg / KG_PER_TON));
   const [buy, setBuy] = useState(String(match.pricePerKg));
   const [sell, setSell] = useState(agreed ? String(agreed.pricePerKg) : '');
-  const [fromBuyer, setFromBuyer] = useState(agreed ? String(agreed.brokeragePerKg) : '1');
-  const [fromSupplier, setFromSupplier] = useState('1');
+  const [fromBuyer, setFromBuyer] = useState(agreed ? String(agreed.brokeragePerKg) : String(me?.brokeragePerKg ?? 1));
+  const [fromSupplier, setFromSupplier] = useState(String(me?.brokeragePerKg ?? 1));
   const [gst, setGst] = useState(String(usualGst[match.grade.product]));
   const [brokerageGst, setBrokerageGst] = useState('');
   const [buyerTerms, setBuyerTerms] = useState<Terms>({ kind: 'delivery', days: 0 });

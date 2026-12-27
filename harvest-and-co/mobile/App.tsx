@@ -32,7 +32,7 @@ function Screens() {
   if (starting) return <View style={{ flex: 1, backgroundColor: color.peacock }} />;
 
   // What a person may open depends only on their account's status.
-  const screen = !me ? <Login /> : me.status === 'approved' ? <Main /> : me.status === 'pending' ? <Waiting /> : <Register />;
+  const screen = !me ? <Login /> : me.status === 'approved' ? <Main /> : me.status === 'pending' || me.status === 'blocked' ? <Waiting /> : <Register />;
   return (
     <View style={{ flex: 1 }}>
       <StatusBar style={me?.status === 'new' || me?.status === 'rejected' ? 'dark' : 'light'} />

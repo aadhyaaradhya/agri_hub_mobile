@@ -180,7 +180,7 @@ public static class Notify
 
     static void Send(Store s, User broker, User to, string template, Func<string, string[]> values, Match? match = null, Sample? sample = null)
     {
-        if (!to.WhatsApp) return;
+        if (!to.WhatsApp || to.Status == AccountStatus.Blocked) return;
         Add(s, new Message
         {
             BrokerId = broker.Id, UserId = to.Id, Phone = to.Phone, Template = template, Language = to.Language,

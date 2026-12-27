@@ -480,6 +480,64 @@ try
     var threw = false;
     try { shaky.Write(x => { x.Sessions.Add(new Session { Phone = "1", TokenHash = "1", ExpiresAt = DateTimeOffset.UtcNow }); return true; }); } catch (IOException) { threw = true; }
     Check("the change is undone in memory too", threw && shaky.Sessions.Count == 0);
+    Section("Partners, admin and history");
+    Check("only the super admin opens admin", (await owner.Get("/admin")).Ok && (await supplier.Get("/admin")).Status == HttpStatusCode.Forbidden && (await boss.Get("/admin")).Status == HttpStatusCode.Forbidden);
+    Check("the usual brokerage starts at 1", (await owner.Get("/me")).Json.GetProperty("brokeragePerKg").GetDecimal() == 1);
+    Check("another broker can't add a partner", (await boss.Post("/admin/partners", new { phone = "9000000091", name = "X" })).Status == HttpStatusCode.Forbidden);
+    var addedPartner = await owner.Post("/admin/partners", new { phone = "9000000091", name = "Partner One" });
+    Check("the super admin adds a partner", addedPartner.Ok);
+    Check("the same number can't be added twice", (await owner.Post("/admin/partners", new { phone = "9000000091", name = "Again" })).Status == HttpStatusCode.Conflict);
+    var partner = await Login("9000000091");
+    var partnerMe = (await partner.Get("/me")).Json;
+    Check("a partner needs no approval and works as the business", partnerMe.GetProperty("status").GetString() == "approved" && partnerMe.GetProperty("name").GetString() == "Partner One" && partnerMe.GetProperty("brokerCode").GetString() == "ISAB01");
+    foreach (var path in new[] { "/offers", "/inquiries", "/people", "/matches", "/samples", "/money", "/messages", "/rates/desk" })
+        Check($"a partner sees the same {path} as the owner", (await partner.Get(path)).Ok && (await partner.Get(path)).Body == (await owner.Get(path)).Body);
+    Check("partners are not listed among customers", !(await owner.Get("/people")).Body.Contains("Partner One"));
+    var newcomer = await Login("9000000092");
+    await Register(newcomer, "supplier", "ISAB01");
+    await ApproveAll(partner);
+    Check("a partner can approve a supplier", (await newcomer.Get("/me")).Body.Contains("\"status\":\"approved\""));
+    var newBroker = await Login("9000000093");
+    await Register(newBroker, "broker", "");
+    await ApproveAll(partner);
+    var newBrokerMe = (await newBroker.Get("/me")).Json;
+    Check("a partner can approve a broker", newBrokerMe.GetProperty("status").GetString() == "approved");
+    Check("a broker starts free, with their own code and empty book", newBrokerMe.GetProperty("brokerCode").GetString() != "ISAB01" && (await newBroker.Get("/people")).Body == "[]" && (await newBroker.Get("/offers")).Body == "[]");
+    foreach (var (method, path, body) in new (string, string, object)[] { ("GET", "/admin", ""), ("PUT", "/admin/settings", new { brokeragePerKg = 9 }), ("POST", "/admin/partners", new { phone = "9000000094", name = "Friend" }) })
+        Check($"a partner is refused {method} {path}", (method == "GET" ? await partner.Get(path) : method == "PUT" ? await partner.Put(path, body) : await partner.Post(path, body)).Status == HttpStatusCode.Forbidden);
+    var party = (await owner.Get("/people")).Json.EnumerateArray().First(p => p.GetProperty("phone").GetString() == "9000000092").GetProperty("id").GetString();
+    Check("a partner can't block anyone", (await partner.Post($"/admin/users/{party}/block", new { blocked = true })).Status == HttpStatusCode.Forbidden);
+    var everyone = (await owner.Get("/admin")).Json.GetProperty("users");
+    var foreign = everyone.EnumerateArray().First(u => u.GetProperty("person").GetProperty("phone").GetString() == "9000000052");
+    Check("admin lists every broker's customers, with whose they are", foreign.GetProperty("broker").GetString() != "" && everyone.EnumerateArray().Any(u => u.GetProperty("person").GetProperty("role").GetString() == "broker"));
+    Check("but no price, quantity or deal", !everyone.GetRawText().Contains("price", StringComparison.OrdinalIgnoreCase) && !everyone.GetRawText().Contains("quantity", StringComparison.OrdinalIgnoreCase));
+    var foreignId = foreign.GetProperty("person").GetProperty("id").GetString();
+    Check("and can block and unblock any of them", (await owner.Post($"/admin/users/{foreignId}/block", new { blocked = true })).Ok && (await mill.Get("/offers")).Status == HttpStatusCode.Unauthorized && (await owner.Post($"/admin/users/{foreignId}/block", new { blocked = false })).Ok);
+    Check("a broker can't block another broker's customer", (await newBroker.Post($"/admin/users/{foreignId}/block", new { blocked = true })).Status == HttpStatusCode.Forbidden);
+    Check("an unknown account can't be blocked", (await owner.Post($"/admin/users/{Guid.NewGuid()}/block", new { blocked = true })).Status == HttpStatusCode.NotFound);
+
+    Check("the usual brokerage can be changed", (await owner.Put("/admin/settings", new { brokeragePerKg = 1.5 })).Ok && (await newBroker.Get("/me")).Json.GetProperty("brokeragePerKg").GetDecimal() == 1.5m);
+    Check("a senseless brokerage is refused", !(await owner.Put("/admin/settings", new { brokeragePerKg = -1 })).Ok);
+    Check("a broker can set their own", (await newBroker.Put("/settings", new { brokeragePerKg = 2 })).Ok && (await newBroker.Get("/me")).Json.GetProperty("brokeragePerKg").GetDecimal() == 2 && (await owner.Get("/me")).Json.GetProperty("brokeragePerKg").GetDecimal() == 1.5m);
+
+    Check("blocking ends their session at once", (await owner.Post($"/admin/users/{party}/block", new { blocked = true })).Ok && (await newcomer.Get("/offers")).Status == HttpStatusCode.Unauthorized);
+    var back = await Login("9000000092");
+    Check("a blocked person can log in only to see that", (await back.Get("/me")).Body.Contains("\"status\":\"blocked\"") && (await back.Get("/offers")).Status == HttpStatusCode.Forbidden && !(await Register(back, "buyer", "ISAB01")).Ok);
+    Check("and can be unblocked", (await owner.Post($"/admin/users/{party}/block", new { blocked = false })).Ok && (await back.Get("/offers")).Ok);
+
+    var lot = await partner.Post("/offers", new { supplierId = party, grade = Husk98, quantityKg = 4_321, askingPricePerKg = 505 });
+    await partner.Put($"/offers/{Id(lot)}/negotiated-price", new { pricePerKg = 499 });
+    await partner.Put($"/offers/{Id(lot)}/negotiated-price", new { pricePerKg = 0 });
+    var history = (await owner.Get("/admin")).Json.GetProperty("log").EnumerateArray().Select(l => $"{l.GetProperty("who").GetString()}|{l.GetProperty("action").GetString()}|{l.GetProperty("detail").GetString()}").ToList();
+    Check("history names the partner, not the owner", history.Exists(l => l.StartsWith("Partner One|Added supply|") && l.Contains("4321 kg")));
+    Check("history keeps the old price and the new", history.Exists(l => l.StartsWith("Partner One|Changed the negotiated price|") && l.Contains("from none to ₹499")));
+    Check("a refused change is not written down", history.Count(l => l.Contains("4321 kg") && l.Contains("negotiated price")) == 1);
+    Check("history shows the brokerage change", history.Exists(l => l.Contains("from ₹1 to ₹1.5 per kg")));
+    Check("another broker's changes stay private", !history.Exists(l => l.Contains("brokerage ₹2")));
+
+    Check("a removed partner is out at once", (await owner.Delete($"/admin/partners/{Id(addedPartner)}")).Ok && (await partner.Get("/offers")).Status == HttpStatusCode.Unauthorized);
+    Check("and is a stranger on the next login", (await (await Login("9000000091")).Get("/me")).Body.Contains("\"status\":\"new\""));
+
     if (database is not null)
     {
         await using var source = NpgsqlDataSource.Create(database);

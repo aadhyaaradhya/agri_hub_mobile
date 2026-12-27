@@ -20,7 +20,10 @@ public record BookRequest(long QuantityKg, string? Mode, decimal BuyPricePerKg, 
     decimal SupplierBrokeragePerKg, decimal GstPercent, decimal BrokerageGstPercent, TermsRequest? BuyerTerms, TermsRequest? SupplierTerms);
 public record DispatchRequest(string? Transport, bool WithoutAdvance);
 public record PaymentRequest(string? Side, decimal Amount, DateOnly? PaidOn, string? Reference, bool AheadOfBuyer);
-public record SettingsRequest(string? DealMode);
+public record SettingsRequest(string? DealMode, decimal? BrokeragePerKg);
+public record AdminSettingsRequest(decimal BrokeragePerKg);
+public record PartnerRequest(string? Phone, string? Name);
+public record BlockRequest(bool Blocked);
 public record WhatsAppRequest(bool Enabled, string? Language, bool DailyRate);
 public record RateSourceRequest(string? Name, string? Phone, bool WhatsApp, string? Language);
 public record RateInput(GradeRequest? Grade, decimal PricePerKg);
@@ -31,7 +34,14 @@ public record PublishRatesRequest(List<RateInput>? Estimates, string? Audience);
 // PRICE PRIVACY: each role gets its own type. A buyer's or supplier's type has no
 // field for a price they must not see, so it cannot leak by forgetting to blank it.
 public record MeView(string Phone, string Status, IEnumerable<string> Roles, string? Name, string? Company,
-    string? City, string? Gstin, string? BrokerName, string? BrokerCode, string? DealMode, bool WhatsApp, string? Language, bool DailyRate, string? RejectReason);
+    string? City, string? Gstin, string? BrokerName, string? BrokerCode, string? DealMode, bool WhatsApp, string? Language, bool DailyRate, string? RejectReason, decimal? BrokeragePerKg);
+
+/// <summary>For the super admin only.</summary>
+public record AdminView(decimal BrokeragePerKg, IEnumerable<PartyView> Partners, IEnumerable<AdminUserView> Users, IEnumerable<LogView> Log);
+
+/// <summary>Anyone on the app. Broker is whose customer they are; empty for a broker. No deals and no prices.</summary>
+public record AdminUserView(PartyView Person, string Broker);
+public record LogView(DateTimeOffset At, string Who, string Action, string Detail);
 
 public record PartyView(Guid Id, string Role, string Status, string Name, string Company, string City,
     string Gstin, string Phone, DateTimeOffset CreatedAt);

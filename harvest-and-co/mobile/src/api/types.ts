@@ -1,5 +1,6 @@
-export type Role = 'superadmin' | 'broker' | 'supplier' | 'buyer';
-export type Status = 'new' | 'pending' | 'approved' | 'rejected';
+/** A partner always comes with 'broker' too: they work as the owner's business. */
+export type Role = 'superadmin' | 'partner' | 'broker' | 'supplier' | 'buyer';
+export type Status = 'new' | 'pending' | 'approved' | 'rejected' | 'blocked';
 
 export type Me = {
   phone: string;
@@ -13,6 +14,8 @@ export type Me = {
   brokerCode: string | null;
   /** How a broker's new deals start. */
   dealMode: DealMode | null;
+  /** What a broker's new deals suggest from each side. */
+  brokeragePerKg?: number | null;
   whatsApp: boolean;
   language: Language | null;
   dailyRate: boolean;
@@ -30,6 +33,9 @@ export type Person = {
   phone: string;
   createdAt: string;
 };
+
+/** For the super admin only. */
+export type AdminPanel = { brokeragePerKg: number; partners: Person[]; users: { person: Person; broker: string }[]; log: { at: string; who: string; action: string; detail: string }[] };
 
 export type Product = 'husk' | 'powder' | 'seed' | 'khakha';
 /** Purity in percent. On an inquiry it is the lowest the buyer accepts. Mesh is for powder only. */
@@ -216,6 +222,12 @@ export interface Api {
   skipSample(matchId: string): Promise<void>;
   answerSample(matchId: string, approve: boolean, feedback: string): Promise<void>;
   setDealMode(mode: DealMode): Promise<void>;
+  setMyBrokerage(perKg: number): Promise<void>;
+  admin(): Promise<AdminPanel>;
+  setUsualBrokerage(perKg: number): Promise<void>;
+  addPartner(name: string, phone: string): Promise<unknown>;
+  removePartner(id: string): Promise<void>;
+  setBlocked(id: string, blocked: boolean): Promise<void>;
   sendQuote(matchId: string, body: { pricePerKg: number; brokeragePerKg: number; validHours: number }): Promise<void>;
   answerQuote(matchId: string, answer: QuoteAnswer): Promise<void>;
   book(matchId: string, body: Booking): Promise<void>;
