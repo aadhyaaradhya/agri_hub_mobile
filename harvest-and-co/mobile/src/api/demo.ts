@@ -3,6 +3,7 @@ import { dealView, moneyView } from '../deal';
 import { demoMessages, say, takeAnswer } from './demoMessages';
 import { demoRates, putRates, takeRates } from './demoRates';
 import { chooseBook, chosenBook, clearSample, loadLocal, saveLocal, type Book } from './device';
+import * as rules from './rules';
 import type { Api, Booking, Contact, BrokerMatch, BuyerMatch, Grade, GradeTotal, Inquiry, MatchStatus, Me, Offer, Payment, Person, Product, Quote, Sample } from './types';
 
 /**
@@ -119,6 +120,8 @@ export const isSampleBook = () => book === 'sample';
 
 /** An empty book for real use. It never replaces one that is already there. */
 export async function startBook(o: { name: string; company: string; phone: string }) {
+  const wrong = rules.person({ ...o, city: '-' });
+  if (wrong) throw new Error(wrong);
   if (await loadLocal<Snapshot>('own')) throw new Error('This phone already has a book. Open that one.');
   book = 'own';
   put({ phone: o.phone, nextId: 1, people: [], offers: [], inquiries: [], samples: [], matches: [], owner: { ...owner, ...o, roles: ['broker'], brokerCode: null, dealMode: 'trader' },
@@ -152,17 +155,45 @@ const FORMAT = 'harvest-and-co-book';
 /** The whole book as text. Meant to be read by the server too, when the data moves there. */
 export const backupText = () => JSON.stringify({ format: FORMAT, version: 1, savedAt: new Date().toISOString(), book: snapshot() });
 
+/** Checks every record, because one wrong value would only show up later, as a screen that no longer opens. */
+function wellFormed(s: Snapshot): boolean {
+  const text = (x: unknown): x is string => typeof x === 'string';
+  const filled = (x: unknown) => text(x) && x !== '';
+  const maybe = (x: unknown) => x === null || x === undefined || text(x);
+  const amount = (x: unknown) => typeof x === 'number' && Number.isFinite(x);
+  const date = (x: unknown) => text(x) && !Number.isNaN(Date.parse(x));
+  const lists = [s.people, s.offers, s.inquiries, s.samples, s.matches, s.contacts, s.messages, s.rates.cards, s.rates.sources, s.rates.reports];
+  if (!lists.every(Array.isArray) || !Number.isInteger(s.nextId) || !amount(s.rates.nextReport)) return false;
+  if (!rules.validPhone(s.owner.phone) || !filled(s.owner.name) || !filled(s.owner.company) || !s.owner.roles.includes('broker')) return false;
+  // Every record has its own id, below the counter for the next one, and points only at records in the file.
+  const ids = [...s.people, ...s.offers, ...s.inquiries, ...s.matches].map((x) => x.id);
+  if (!ids.every(filled) || new Set(ids).size !== ids.length || ids.some((x) => Number(x) >= s.nextId)) return false;
+  const has = (list: { id: string }[]) => { const known = new Set(list.map((x) => x.id)); return (x: string) => known.has(x); };
+  const person = has(s.people), lot = has(s.offers), wish = has(s.inquiries);
+  const phones = new Set(s.contacts.map(([number, c]) => (typeof c.whatsApp === 'boolean' && ['en', 'gu', 'hi'].includes(c.language) ? number : '')));
+  const gradeOk = (x: Grade) => rules.grade(x) === null;
+  const termsOk = (x: { kind: string; days: number }) => ['advance', 'delivery', 'days'].includes(x.kind) && amount(x.days);
+  const dealOk = (d: StoredDeal) => (d.mode === 'trader' || d.mode === 'broker') && [d.buyPricePerKg, d.sellPricePerKg, d.buyerBrokeragePerKg, d.supplierBrokeragePerKg, d.gstPercent, d.brokerageGstPercent].every(amount)
+    && termsOk(d.buyerTerms) && termsOk(d.supplierTerms) && date(d.bookedOn) && [d.dispatchedOn, d.deliveredOn].every((x) => x === null || date(x)) && maybe(d.transport)
+    && d.payments.every((p) => filled(p.id) && (p.side === 'buyer' || p.side === 'supplier') && amount(p.amount) && date(p.paidOn) && maybe(p.reference));
+  return phones.has(s.owner.phone)
+    && s.people.every((p) => ['supplier', 'buyer'].includes(p.role) && ['approved', 'pending', 'rejected'].includes(p.status) && [p.name, p.company, p.city, p.gstin, p.phone].every(filled) && phones.has(p.phone) && date(p.createdAt))
+    && s.offers.every((o) => person(o.supplierId) && gradeOk(o.grade) && amount(o.quantityKg) && amount(o.askingPricePerKg) && amount(o.bookedKg) && (o.negotiatedPricePerKg === null || amount(o.negotiatedPricePerKg)) && filled(o.supplierCompany) && typeof o.open === 'boolean' && maybe(o.note) && date(o.createdAt))
+    && s.inquiries.every((i) => person(i.buyerId) && gradeOk(i.grade) && amount(i.quantityKg) && amount(i.bookedKg) && filled(i.buyerCompany) && typeof i.open === 'boolean' && maybe(i.note) && date(i.createdAt))
+    && s.samples.every((x) => filled(x.id) && lot(x.offerId) && ['requested', 'sent', 'received'].includes(x.status) && filled(x.code) && date(x.requestedAt))
+    && s.matches.every((m) => lot(m.offerId) && wish(m.inquiryId) && ['matched', 'samplesent', 'approved', 'rejected', 'booked', 'cancelled'].includes(m.status) && amount(m.quantityKg) && date(m.createdAt) && (m.sentAt === null || date(m.sentAt)) && maybe(m.courier) && maybe(m.feedback)
+      && (m.deal ? dealOk(m.deal) : m.status !== 'booked') && (!m.quote || (amount(m.quote.pricePerKg) && amount(m.quote.brokeragePerKg) && amount(m.quote.total) && date(m.quote.validUntil))))
+    && s.messages.every((m) => [m.id, m.text, m.to].every(text) && Array.isArray(m.buttons) && Array.isArray(m.keys) && date(m.createdAt))
+    && s.rates.sources.every((x) => filled(x.id) && filled(x.name)) && s.rates.reports.every((r) => filled(r.id) && amount(r.pricePerKg))
+    && s.rates.cards.every((c) => date(c.date) && c.lines.every((l) => [l.low, l.middle, l.high].every(amount)));
+}
+
 /** Reads a backup without changing anything, so the person can see what is in it first. */
 export function readBackup(text: string) {
   try {
     const b = JSON.parse(text) as { format: string; version: number; savedAt: string; book: Snapshot };
     const s = b.book;
-    const lists = [s.people, s.offers, s.inquiries, s.samples, s.matches, s.contacts, s.messages, s.rates.cards, s.rates.sources, s.rates.reports];
-    if (b.format !== FORMAT || b.version !== 1 || !lists.every(Array.isArray) || !s.owner.phone || !Number.isInteger(s.nextId)) throw new Error();
-    // Every record must point at one that is in the file, or a list would break later.
-    const has = (list: { id: string }[]) => { const ids = new Set(list.map((x) => x.id)); return (x: string) => ids.has(x); };
-    const person = has(s.people), lot = has(s.offers), wish = has(s.inquiries);
-    if (!s.offers.every((o) => person(o.supplierId)) || !s.inquiries.every((i) => person(i.buyerId)) || !s.samples.every((x) => lot(x.offerId)) || !s.matches.every((m) => lot(m.offerId) && wish(m.inquiryId))) throw new Error();
+    if (b.format !== FORMAT || b.version !== 1 || !wellFormed(s)) throw new Error();
     return { savedAt: b.savedAt, company: s.owner.company!, people: s.people.length, lots: s.offers.length, demands: s.inquiries.length, deals: s.matches.filter((m) => m.status === 'booked').length, book: s };
   } catch {
     throw new Error("This isn't a Harvest & Co. backup, or the file is damaged. Nothing was changed.");
@@ -181,13 +212,60 @@ export async function resetDemo() { await openSample(); put(JSON.parse(fresh)); 
 
 /** Saves after every action, also one that ends in an error message. */
 export function demoApi(): Api {
-  const api = memoryApi() as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>;
+  const api = memoryApi() as unknown as Record<string, (...a: never[]) => Promise<unknown>>;
+  const refuse = checks as Record<string, ((...a: never[]) => rules.Problem) | undefined>;
+  // One change at a time, each checked just before it is made, so a double tap can't do anything twice.
+  let turn: Promise<unknown> = Promise.resolve();
   for (const [name, call] of Object.entries(api)) {
     if (name === 'restore') continue;
-    api[name] = async (...a) => { try { return await call(...a); } finally { await keep(); } };
+    const check = refuse[name];
+    if (!check) { api[name] = async (...a) => { try { return await call(...a); } finally { await keep(); } }; continue; }
+    api[name] = (...a) => {
+      const mine = turn.then(async () => {
+        const wrong = check(...a);
+        if (wrong) throw new Error(wrong);
+        try { return await call(...a); } finally { await keep(); }
+      });
+      turn = mine.catch(() => {});
+      return mine;
+    };
   }
   return api as unknown as Api;
 }
+
+const byId = <T extends { id: string }>(list: T[], wanted: string) => list.find((x) => x.id === wanted);
+const NONE = 'Not found.';
+const partyOk = (wanted: string | undefined, role: string) => wanted === undefined || people.some((p) => p.id === wanted && p.role === role && p.status === 'approved');
+/** Runs before the change of the same name. Taps by the invented supplier and buyer in the sample pass through the same rules. */
+const checks: { [K in keyof Api]?: (...a: Parameters<Api[K]>) => rules.Problem } = {
+  addPerson: (b) => (b.role !== 'supplier' && b.role !== 'buyer' ? 'Choose supplier or buyer.' : rules.person(b)),
+  decide: (personId) => { const p = byId(people, personId); return !p ? NONE : p.status !== 'pending' ? 'This request has already been decided.' : null; },
+  addOffer: (b) => rules.stock(b) ?? (rules.validPrice(b.askingPricePerKg) ? null : 'Enter the asking price per kg.') ?? (partyOk(b.supplierId, 'supplier') ? null : 'Choose one of your approved suppliers.'),
+  addInquiry: (b) => rules.stock(b) ?? (partyOk(b.buyerId, 'buyer') ? null : 'Choose one of your approved buyers.'),
+  setNegotiatedPrice: (offerId, price) => (!byId(offers, offerId) ? NONE : price === null ? null : rules.price(price)),
+  closeOffer: (offerId) => (byId(offers, offerId) ? null : NONE),
+  closeInquiry: (inquiryId) => (byId(inquiries, inquiryId) ? null : NONE),
+  addMatch: (b) => rules.pair(byId(offers, b.offerId), byId(inquiries, b.inquiryId), matches.some((m) => m.offerId === b.offerId && m.inquiryId === b.inquiryId && !ended(m)), b.acceptLowerGrade) ?? rules.quantity(b.quantityKg),
+  askForSample: (offerId) => (!byId(offers, offerId)?.open ? NONE : samples.some((x) => x.offerId === offerId) ? 'You already asked for a sample of this lot.' : null),
+  markSampleSent: (sampleId, courier) => { const x = byId(samples, sampleId); return !x ? NONE : x.status !== 'requested' ? 'This sample is already marked as sent.' : rules.note(courier); },
+  markSampleReceived: (sampleId) => (byId(samples, sampleId) ? null : NONE),
+  sendSample: (matchId, courier) => rules.step(byId(matches, matchId), 'matched') ?? (samples.some((x) => x.offerId === matchOf(matchId).offerId && x.status === 'received') ? null : "You don't have a sample of this lot yet.") ?? rules.note(courier),
+  skipSample: (matchId) => rules.step(byId(matches, matchId), 'matched'),
+  answerSample: (matchId, _approve, feedback) => rules.step(byId(matches, matchId), 'samplesent') ?? rules.note(feedback, 500),
+  sendQuote: (matchId, q) => rules.step(byId(matches, matchId), null) ?? rules.quote(matchOf(matchId), q),
+  answerQuote: (matchId) => { const m = byId(matches, matchId); return !m?.quote ? NONE : m.status === 'booked' || ended(m) || m.quote.status === 'accepted' || m.quote.status === 'declined' ? 'This quote is no longer open.' : null; },
+  book: (matchId, b) => rules.step(byId(matches, matchId), 'approved') ?? rules.quantity(b.quantityKg) ?? rules.booking(matchOf(matchId), b),
+  dispatch: (matchId, d) => rules.step(byId(matches, matchId), 'booked') ?? rules.dispatch(matchOf(matchId), d),
+  markDelivered: (matchId) => rules.step(byId(matches, matchId), 'booked') ?? (matchOf(matchId).deal!.dispatchedOn ? null : 'Mark it as dispatched first.'),
+  addPayment: (matchId, p) => rules.step(byId(matches, matchId), 'booked') ?? rules.payment(matchOf(matchId), p),
+  removePayment: (matchId, paymentId) => rules.step(byId(matches, matchId), 'booked') ?? (matchOf(matchId).deal!.payments.some((p) => p.id === paymentId) ? null : 'That payment is already removed.'),
+  cancelMatch: (matchId) => rules.step(byId(matches, matchId), null) ?? rules.cancel(matchOf(matchId)),
+  setMyBrokerage: (perKg) => (rules.validBrokerage(perKg) ? null : 'Enter the brokerage per kg.'),
+  setUsualBrokerage: (perKg) => (rules.validBrokerage(perKg) ? null : 'Enter the brokerage per kg.'),
+  addRateSource: (b) => rules.rateSource(b, takeRates().sources.map((x) => x.phone)),
+  reportRates: (_sourceId, list) => rules.rates(list) ?? (list.length ? null : 'Enter at least one rate.'),
+  publishRates: (estimates) => rules.rates(estimates),
+};
 
 function memoryApi(): Api {
   let code = '';
@@ -249,7 +327,8 @@ function memoryApi(): Api {
       await wait(null);
       if (body.phone === owner.phone || people.some((p) => p.phone === body.phone)) throw new Error('This mobile number is already registered.');
       checkGst(body.gstin);
-      const { whatsApp, language, dailyRate, ...details } = body;
+      const { whatsApp, language, dailyRate, ...typed } = body;
+      const details = { ...typed, name: body.name.trim(), company: body.company.trim(), city: body.city.trim() };
       const person: Person = { id: id(), status: 'approved', createdAt: new Date().toISOString(), ...details };
       people.push(person);
       contacts.set(body.phone, { whatsApp, language, dailyRate });
@@ -264,12 +343,12 @@ function memoryApi(): Api {
     },
     offers: () => wait(newestFirst(isBroker() ? offers : offers.filter((o) => o.supplierId === self()?.id)
       .map(({ negotiatedPricePerKg: _n, supplierCompany: _c, supplierCity: _t, supplierId: _s, ...own }) => own as StoredOffer))),
-    async addOffer({ supplierId, ...body }) { const o = offer({ ...body, supplierId: supplierId ?? self()!.id }); offers.push(o); const p = personOf(o.supplierId); tell(isBroker() ? p : null, isBroker() ? 'supply_noted' : 'new_supply', (w) => [isBroker() ? p.name : p.company, w.grade(o.grade), w.kg(o.quantityKg)]); await wait(null); },
+    async addOffer({ supplierId, ...body }) { const o = offer({ ...body, note: body.note?.trim() || null, supplierId: supplierId ?? self()!.id }); offers.push(o); const p = personOf(o.supplierId); tell(isBroker() ? p : null, isBroker() ? 'supply_noted' : 'new_supply', (w) => [isBroker() ? p.name : p.company, w.grade(o.grade), w.kg(o.quantityKg)]); await wait(null); },
     async setNegotiatedPrice(offerId, price) { offers.find((o) => o.id === offerId)!.negotiatedPricePerKg = price; await wait(null); },
     async closeOffer(offerId) { offers.find((o) => o.id === offerId)!.open = false; endUnbooked((m) => m.offerId === offerId); await wait(null); },
     inquiries: () => wait(newestFirst(isBroker() ? inquiries : inquiries.filter((i) => i.buyerId === self()?.id)
       .map(({ buyerCompany: _c, buyerCity: _t, buyerId: _b, ...own }) => own as StoredInquiry))),
-    async addInquiry({ buyerId, ...body }) { const i = inquiry({ ...body, buyerId: buyerId ?? self()!.id }); inquiries.push(i); const p = personOf(i.buyerId); tell(isBroker() ? p : null, isBroker() ? 'demand_noted' : 'new_demand', (w) => [isBroker() ? p.name : p.company, w.grade(i.grade), w.kg(i.quantityKg)]); await wait(null); },
+    async addInquiry({ buyerId, ...body }) { const i = inquiry({ ...body, note: body.note?.trim() || null, buyerId: buyerId ?? self()!.id }); inquiries.push(i); const p = personOf(i.buyerId); tell(isBroker() ? p : null, isBroker() ? 'demand_noted' : 'new_demand', (w) => [isBroker() ? p.name : p.company, w.grade(i.grade), w.kg(i.quantityKg)]); await wait(null); },
     async closeInquiry(inquiryId) { inquiries.find((i) => i.id === inquiryId)!.open = false; endUnbooked((m) => m.inquiryId === inquiryId); await wait(null); },
     market() {
       const order: Product[] = ['husk', 'powder', 'seed', 'khakha'];
@@ -317,7 +396,7 @@ function memoryApi(): Api {
     async markSampleReceived(sampleId) { samples.find((x) => x.id === sampleId)!.status = 'received'; await wait(null); },
     async sendSample(matchId, courier) { Object.assign(matchOf(matchId), { status: 'samplesent', courier: courier.trim() || null, sentAt: new Date().toISOString() }); toBuyer(matchId, 'sample_sent', (p, g, kg, notGiven) => [p.name, codeOf(matchId), g, kg, courier.trim() || notGiven]); await wait(null); },
     async skipSample(matchId) { matchOf(matchId).status = 'approved'; await wait(null); },
-    async answerSample(matchId, approve, feedback) { Object.assign(matchOf(matchId), { status: approve ? 'approved' : 'rejected', feedback: feedback || null }); if (!isBroker()) toBroker(matchId, approve ? 'sample_approved' : 'sample_rejected', (p, g) => [p.company, codeOf(matchId), g]); await wait(null); },
+    async answerSample(matchId, approve, feedback) { Object.assign(matchOf(matchId), { status: approve ? 'approved' : 'rejected', feedback: feedback?.trim() || null }); if (!isBroker()) toBroker(matchId, approve ? 'sample_approved' : 'sample_rejected', (p, g) => [p.company, codeOf(matchId), g]); await wait(null); },
     async book(matchId, { quantityKg, ...terms }) {
       await wait(null);
       const m = matchOf(matchId);
@@ -346,13 +425,14 @@ function memoryApi(): Api {
     async setBlocked() { throw new Error('Blocking needs the server version of the app.'); },
     async sendQuote(matchId, { validHours, ...q }) {
       const m = matchOf(matchId);
-      m.quote = { ...q, quantityKg: m.quantityKg, total: m.quantityKg * (q.pricePerKg + q.brokeragePerKg), status: 'sent', validUntil: new Date(Date.now() + validHours * 3_600_000).toISOString() };
+      m.quote = { ...q, quantityKg: m.quantityKg, total: (m.quantityKg * (Math.round(q.pricePerKg * 100) + Math.round(q.brokeragePerKg * 100))) / 100, status: 'sent', validUntil: new Date(Date.now() + validHours * 3_600_000).toISOString() };
       quoteMessage(m);
       await wait(null);
     },
     async answerQuote(matchId, answer) { const q = matchOf(matchId).quote!; q.status = answer; toBroker(matchId, answer === 'accepted' ? 'price_accepted' : answer === 'declined' ? 'price_declined' : 'price_call', (p, g, kg) => [p.company, answer === 'callme' ? p.phone : rupees(q.pricePerKg), g, kg]); await wait(null); },
-    async dispatch(matchId, { transport }) { Object.assign(matchOf(matchId).deal!, { dispatchedOn: indiaDate(), transport: transport || null }); toBuyer(matchId, 'goods_dispatched', (p, g, kg, notGiven) => [p.name, g, kg, transport?.trim() || notGiven]); await wait(null); },
+    async dispatch(matchId, { transport }) { Object.assign(matchOf(matchId).deal!, { dispatchedOn: indiaDate(), transport: transport?.trim() || null }); toBuyer(matchId, 'goods_dispatched', (p, g, kg, notGiven) => [p.name, g, kg, transport?.trim() || notGiven]); await wait(null); },
     async markDelivered(matchId) { const m = matchOf(matchId);
+      if (m.deal!.deliveredOn) return;
       m.deal!.deliveredOn = indiaDate();
       const d = dealView(m.quantityKg, m.deal!);
       const paid = d.buyerPaid >= d.buyerTotal;
@@ -360,7 +440,7 @@ function memoryApi(): Api {
       if (d.supplierPaid < d.supplierTotal) toSupplier(matchId, 'lot_delivered', (p, g, kg) => [p.name, g, kg, day(d.supplierDueOn!)]);
       await wait(null);
     },
-    async addPayment(matchId, { aheadOfBuyer: _, ...payment }) { matchOf(matchId).deal!.payments.unshift({ ...payment, reference: payment.reference || null, id: id() }); if (payment.side === 'buyer') toBuyer(matchId, 'payment_received', (p, g, kg) => [p.name, g, kg]); else toSupplier(matchId, 'payment_sent', (p, g, kg) => [p.name, owner.name!, g, kg]); await wait(null); },
+    async addPayment(matchId, { aheadOfBuyer: _, ...payment }) { matchOf(matchId).deal!.payments.unshift({ ...payment, reference: payment.reference?.trim() || null, id: id() }); if (payment.side === 'buyer') toBuyer(matchId, 'payment_received', (p, g, kg) => [p.name, g, kg]); else toSupplier(matchId, 'payment_sent', (p, g, kg) => [p.name, owner.name!, g, kg]); await wait(null); },
     async removePayment(matchId, paymentId) { const d = matchOf(matchId).deal!; d.payments = d.payments.filter((p) => p.id !== paymentId); await wait(null); },
     money: () => wait(moneyView(matches.filter((m) => m.status === 'booked').map((m) => dealView(m.quantityKg, m.deal!)))),
     sales: () => wait(matches.flatMap((m) => {

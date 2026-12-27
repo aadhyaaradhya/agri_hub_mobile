@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs on an Android emulator. $1 is the APK.
+# Runs on an Android emulator. $1 is the APK, $2 an older one to update from.
 set -eu
 here="$(dirname "$0")"; app=com.isabgolbroker.app
 step() { echo "== $1"; maestro test "$here/$1.yaml" || { maestro hierarchy | grep -E '"(text|accessibilityText)" : "[^"]+"' | sort -u | head -80; adb logcat -d -s ReactNativeJS:* AndroidRuntime:E | tail -40; exit 1; }; }
@@ -7,11 +7,20 @@ step() { echo "== $1"; maestro test "$here/$1.yaml" || { maestro hierarchy | gre
 adb shell settings put global hide_error_dialogs 1
 sleep 45
 adb shell input keyevent KEYCODE_HOME
-adb install "$1"
+echo "== an older version first"; adb install "$2"
+step first
+echo "== updated to the new version, with the data in place"; adb install -r "$1"
+step again
+echo "== a fresh install of the new version"; adb uninstall $app; adb install "$1"
 step first
 step again
+step deal
+step finished
 echo "== files kept"; adb root >/dev/null 2>&1 || true; sleep 3; adb shell ls -l /data/data/$app/files || true
-echo "== update over the top"; adb install -r "$1"
+echo "== installed over the top"; adb install -r "$1"
+step finished
+echo "== largest letters"; adb shell settings put system font_scale 1.3
 step again
+adb shell settings put system font_scale 1.0
 step backup
 echo "ALL PHONE CHECKS PASSED"

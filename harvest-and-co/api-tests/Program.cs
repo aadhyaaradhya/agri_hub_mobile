@@ -122,7 +122,7 @@ try
     Check("a buyer can't read people", (await buyer.Get("/people")).Status == HttpStatusCode.Forbidden);
     var everything = "";
     foreach (var path in new[] { "/me", "/market", "/inquiries", "/offers", "/people" }) everything += (await buyer.Get(path)).Body;
-    Check("nothing a buyer can read mentions a price", !everything.Contains("price", StringComparison.OrdinalIgnoreCase) && !everything.Contains("511") && !everything.Contains("622") && !everything.Contains("498"));
+    Check("nothing a buyer can read mentions a price", !everything.Contains("price", StringComparison.OrdinalIgnoreCase) && !Plain(everything).Contains("511") && !Plain(everything).Contains("622") && !Plain(everything).Contains("498"));
     var market = (await buyer.Get("/market")).Json;
     Check("a buyer sees quantity by grade only", market.GetProperty("supplyKg").GetInt64() == 15_000 && market.GetProperty("grades").EnumerateArray().All(g => g.EnumerateObject().Count() == 4));
 
@@ -206,7 +206,7 @@ try
     var seen = await asker.Get("/matches");
     Check("the buyer sees the code and grade", seen.Body.Contains(sampleCode) && seen.Json.GetArrayLength() == 1);
     everything = seen.Body + (await asker.Get("/market")).Body + (await asker.Get("/inquiries")).Body + (await asker.Get("/me")).Body;
-    Check("the buyer sees no price", !everything.Contains("price", StringComparison.OrdinalIgnoreCase) && !everything.Contains("712") && !everything.Contains("731"));
+    Check("the buyer sees no price", !everything.Contains("price", StringComparison.OrdinalIgnoreCase) && !Plain(everything).Contains("712") && !Plain(everything).Contains("731"));
     Check("the buyer sees no trace of the supplier", !everything.Contains("supplier", StringComparison.OrdinalIgnoreCase) && !everything.Contains("SecretMill") && !everything.Contains(lot98));
     Check("the buyer can't read samples", (await asker.Get("/samples")).Status == HttpStatusCode.Forbidden);
     Check("a buyer can't answer for another", (await asker2.Post($"/matches/{match}/verdict", new { approve = true })).Status == HttpStatusCode.NotFound);
@@ -377,7 +377,7 @@ try
 
     var log = (await dealer.Get("/messages")).Json;
     Check("the broker can read everything that was sent", log.GetProperty("connected").GetBoolean() && log.GetProperty("messages").EnumerateArray().Any(m => m.GetProperty("answer").GetString() == "भाव मंज़ूर"));
-    Check("suppliers, buyers and other brokers can't", (await farmer.Get("/messages")).Status == HttpStatusCode.Forbidden && (await foods.Get("/messages")).Status == HttpStatusCode.Forbidden && !(await owner.Get("/messages")).Body.Contains("531"));
+    Check("suppliers, buyers and other brokers can't", (await farmer.Get("/messages")).Status == HttpStatusCode.Forbidden && (await foods.Get("/messages")).Status == HttpStatusCode.Forbidden && !Plain((await owner.Get("/messages")).Body).Contains("531"));
     await meta.Write("9000000062", "stop");
     Check("STOP turns messages off", !(await farmer.Get("/me")).Json.GetProperty("whatsApp").GetBoolean());
     await meta.Write("9000000062", "START");
@@ -425,7 +425,7 @@ try
     Check("the broker publishes, adding an estimate", (await dealer.Post("/rates/publish", new { audience = "everyone", estimates = seedGuess })).Ok);
     var shown = await foods.Get("/rates");
     Check("buyers see the range", shown.Body.Contains("515") && shown.Body.Contains("528") && shown.Json[0].GetProperty("lines").GetArrayLength() == 2);
-    Check("the estimate is marked, and thin grades are left out", shown.Json[0].GetProperty("lines")[1].GetProperty("sources").GetInt32() == 0 && !shown.Body.Contains("501"));
+    Check("the estimate is marked, and thin grades are left out", shown.Json[0].GetProperty("lines")[1].GetProperty("sources").GetInt32() == 0 && !Plain(shown.Body).Contains("501"));
     Check("no source is named", !shown.Body.Contains("Asha") && !shown.Body.Contains("9000000071") && !(await farmer.Get("/rates")).Body.Contains("Bharat"));
     var sentRate = await meta.Next("9000000063", "daily_rate");
     Check("subscribers get it in their language", sentRate.Values[1] == "भूसी 98% ₹515-528 | दाना ₹141.50 (अनुमान)");
@@ -578,6 +578,9 @@ object Booking(int quantityKg, string mode = "trader", double buy = 500, double 
     quantityKg, mode, buyPricePerKg = buy, sellPricePerKg = sell, buyerBrokeragePerKg = brokerage, supplierBrokeragePerKg = brokerage, gstPercent = gst, brokerageGstPercent = brokerageGst,
     buyerTerms = new { kind = buyerDays > 0 ? "days" : buyerTerms, days = buyerDays }, supplierTerms = new { kind = "delivery", days = 0 },
 };
+// Ids and times are random digits, which can hold a price by chance.
+string Plain(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"[0-9a-fA-F]{8}-?([0-9a-fA-F]{4}-?){3}[0-9a-fA-F]{12}|\d{4}-\d\d-\d\dT[\d:.]+(Z|[+-]\d\d:\d\d)?", "");
+
 string Id(Reply reply) => reply.Json.GetProperty("id").GetString()!;
 void Section(string name) => Console.WriteLine($"\n{name}");
 void Check(string name, bool ok)

@@ -32,8 +32,9 @@ const sources: RateSource[] = [
 ];
 const last = (product: string, purity: number | null) => cards[0].lines.find((l) => l.product === product && l.purity === purity)!.middle;
 let nextReport = 10;
-const report = (sourceId: string, purity: number, pricePerKg: number, counted = true): RateReport => ({ id: `rr${nextReport++}`, sourceId, product: 'husk', purity, pricePerKg, counted });
-let reports: RateReport[] = [
+type Dated = RateReport & { on?: string };
+const report = (sourceId: string, purity: number, pricePerKg: number, counted = true): Dated => ({ on: indiaDate(), id: `rr${nextReport++}`, sourceId, product: 'husk', purity, pricePerKg, counted });
+let reports: Dated[] = [
   report('r1', 98, last('husk', 98) + 4), report('r1', 95, last('husk', 95) + 2), report('r2', 98, last('husk', 98) - 3), report('r2', 95, last('husk', 95) + 5), report('r3', 98, (last('husk', 98) + 2) * 10, false),
 ];
 
@@ -45,13 +46,16 @@ export function putRates(kept: ReturnType<typeof takeRates>) {
   ({ reports, nextReport } = kept);
 }
 
+/** Yesterday's answers are not today's rate. */
+const todaysReports = () => reports.filter((r) => (r.on ?? indiaDate()) === indiaDate());
+
 function lines(): RateLine[] {
   const groups = new Map<string, RateReport[]>();
-  for (const r of reports) if (r.counted) groups.set(`${r.product} ${r.purity}`, [...(groups.get(`${r.product} ${r.purity}`) ?? []), r]);
+  for (const r of todaysReports()) if (r.counted) groups.set(`${r.product} ${r.purity}`, [...(groups.get(`${r.product} ${r.purity}`) ?? []), r]);
   return [...groups.values()].map((g) => {
     const p = g.map((r) => r.pricePerKg).sort((a, b) => a - b);
     const m = p.length >> 1;
-    return { product: g[0].product, purity: g[0].purity, low: p[0], high: p[p.length - 1], middle: p.length % 2 ? p[m] : (p[m - 1] + p[m]) / 2, sources: g.length };
+    return { product: g[0].product, purity: g[0].purity, low: p[0], high: p[p.length - 1], middle: p.length % 2 ? p[m] : Math.round((p[m - 1] + p[m]) * 50) / 100, sources: g.length };
   }).sort((a, b) => (b.purity ?? 0) - (a.purity ?? 0));
 }
 
@@ -66,26 +70,27 @@ export function demoRates({ wait, canSee, ask, subscribers, send }: Help): RateA
   const todays = () => cards.find((c) => c.date === indiaDate());
   return {
     rates: () => wait(cards.filter((c) => canSee(c.audience))),
-    rateDesk: () => wait({ today: indiaDate(), sourcesNeeded: 3, sources: [...sources], reports: [...reports], ready: lines().filter((l) => l.sources >= 3), tooFew: lines().filter((l) => l.sources < 3), published: !!todays(), audience: todays()?.audience ?? null, subscribers: subscribers().length }),
+    rateDesk: () => wait({ today: indiaDate(), sourcesNeeded: 3, sources: [...sources], reports: todaysReports(), ready: lines().filter((l) => l.sources >= 3), tooFew: lines().filter((l) => l.sources < 3), published: !!todays(), audience: todays()?.audience ?? null, subscribers: subscribers().length }),
     async addRateSource(body) { sources.push({ ...body, phone: body.phone || null, id: `r${nextReport++}` }); await wait(null); },
     async removeRateSource(id) { sources.splice(sources.findIndex((x) => x.id === id), 1); reports = reports.filter((r) => r.sourceId !== id); await wait(null); },
     async reportRates(sourceId, rates) {
       for (const { grade: g, pricePerKg } of rates) {
-        reports = reports.filter((r) => !(r.sourceId === sourceId && r.product === g.product && r.purity === g.purity));
+        reports = todaysReports().filter((r) => !(r.sourceId === sourceId && r.product === g.product && r.purity === g.purity));
         const usual = cards.find((c) => c.date < indiaDate())?.lines.find((l) => l.product === g.product && l.purity === g.purity)?.middle;
-        reports.push({ id: `rr${nextReport++}`, sourceId, product: g.product, purity: g.purity, pricePerKg, counted: !usual || Math.abs(pricePerKg - usual) <= usual * 0.15 });
+        reports.push({ on: indiaDate(), id: `rr${nextReport++}`, sourceId, product: g.product, purity: g.purity, pricePerKg, counted: !usual || Math.abs(pricePerKg - usual) <= usual * 0.15 });
       }
       await wait(null);
     },
     async confirmReport(id) { reports = reports.map((r) => (r.id === id ? { ...r, counted: true } : r)); await wait(null); },
     async removeReport(id) { reports = reports.filter((r) => r.id !== id); await wait(null); },
     async askForRates() {
-      const waiting = sources.filter((x) => x.whatsApp && !asked.has(x.id) && !reports.some((r) => r.sourceId === x.id));
+      const waiting = sources.filter((x) => x.whatsApp && !asked.has(x.id) && !todaysReports().some((r) => r.sourceId === x.id));
       waiting.forEach((x) => { asked.add(x.id); ask(x); });
       return wait({ asked: waiting.length });
     },
     async publishRates(estimates, audience) {
       const all = [...lines().filter((l) => l.sources >= 3), ...estimates.map(({ grade: g, pricePerKg: p }) => ({ product: g.product, purity: g.purity, low: p, middle: p, high: p, sources: 0 }))];
+      if (all.length === 0) throw new Error('A rate needs 3 sources, or your own estimate.');
       const old = todays();
       if (old) cards.splice(cards.indexOf(old), 1);
       cards.unshift({ date: indiaDate(), lines: all, audience, publishedAt: new Date().toISOString() });

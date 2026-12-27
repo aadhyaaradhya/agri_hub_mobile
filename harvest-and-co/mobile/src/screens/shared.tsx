@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSession } from '../session';
 import { color } from '../theme';
@@ -9,10 +9,14 @@ export function useAction(close?: () => void) {
   const { act } = useSession();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The button only turns off on the next frame, so a quick double tap needs stopping here.
+  const running = useRef(false);
   const run = async (name: string, work: () => Promise<unknown>, done: string) => {
+    if (running.current) return;
+    running.current = true;
     setBusy(name);
     setError(null);
-    try { await act(work, done); buzz(); if (close) close(); else setBusy(null); } catch (e) { setError((e as Error).message); setBusy(null); }
+    try { await act(work, done); buzz(); if (close) close(); else setBusy(null); } catch (e) { setError((e as Error).message); setBusy(null); } finally { running.current = false; }
   };
   return { busy, error, run };
 }

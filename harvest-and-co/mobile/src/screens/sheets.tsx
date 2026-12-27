@@ -32,7 +32,7 @@ export function AddStock({ kind, close }: { kind: 'supply' | 'demand'; close: ()
   const look = supply ? { tint: color.supply, ink: color.ink } : { tint: color.demand, ink: color.white };
   const kg = Math.round(Number(amount || 0) * inKg[unit]);
   const value = kg * Number(price || 0);
-  const ready = gradeReady(grade) && kg > 0 && (!supply || Number(price) > 0) && (!isBroker(me) || party);
+  const missing = [isBroker(me) && !party && (supply ? 'supplier' : 'buyer'), !gradeReady(grade) && 'purity', !(kg > 0) && 'quantity', supply && !(Number(price) > 0) && 'asking price'].filter(Boolean);
 
   const changeUnit = (next: Unit) => {
     if (kg) setAmount(String(Number((kg / inKg[next]).toFixed(4))));
@@ -73,7 +73,8 @@ export function AddStock({ kind, close }: { kind: 'supply' | 'demand'; close: ()
       )}
       <Field label="Note (optional)" placeholder={supply ? 'Packing, crop year' : 'Packing, delivery date'} value={note} onChangeText={setNote} maxLength={200} />
       <ErrorText>{error}</ErrorText>
-      <Button label={supply ? 'Add supply' : isBroker(me) ? 'Add demand' : 'Add inquiry'} look={kind} busy={!!busy} disabled={!ready} onPress={save} />
+      {missing.length > 0 && <T size={15} tone={color.inkSoft}>Still needed: {missing.join(', ')}</T>}
+      <Button label={supply ? 'Add supply' : isBroker(me) ? 'Add demand' : 'Add inquiry'} look={kind} busy={!!busy} disabled={missing.length > 0} onPress={save} />
     </>
   );
 }

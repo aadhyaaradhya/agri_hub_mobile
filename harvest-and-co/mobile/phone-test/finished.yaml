@@ -1,0 +1,10 @@
+# The finished deal is still there, with the right earning, after the app was stopped.
+appId: com.isabgolbroker.app
+---
+- launchApp: { stopApp: true, clearState: false }
+- extendedWaitUntil: { visible: "Good .*, Test", timeout: 90000 }
+- tapOn: "Deals(, .*)?"
+- tapOn: "Finished"
+- tapOn: ".*Real Buyer.*"
+- extendedWaitUntil: { visible: "You earned", timeout: 20000 }
+- assertVisible: "₹3,00,000"

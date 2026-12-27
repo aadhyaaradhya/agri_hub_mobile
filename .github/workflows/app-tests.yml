@@ -1,0 +1,45 @@
+name: App tests
+on:
+  push:
+    branches: [main, harvest-and-co]
+    paths: ['harvest-and-co/**', '!harvest-and-co/mobile/phone-test/**', '.github/workflows/app-tests.yml']
+permissions:
+  contents: read
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: harvest-and-co/mobile/tests
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: npm ci
+        working-directory: harvest-and-co/mobile
+      - run: npm ci && npx playwright install --with-deps chromium
+      - name: Saving, crashes and damaged backups
+        run: npm run store
+      - name: Same answers as the server, on random moves
+        run: |
+          dotnet build ../../api
+          (cd ../../api && nohup dotnet run --no-build --no-launch-profile > /tmp/server.log 2>&1 &)
+          for i in $(seq 1 60); do curl -s http://127.0.0.1:5080/health > /dev/null && break; sleep 1; done
+          npm run same
+        env:
+          ROUNDS: 12
+          MOVES: 400
+          Owner__Phone: '9999900001'
+          Owner__Name: Nehal
+          ASPNETCORE_ENVIRONMENT: Development
+          ASPNETCORE_URLS: http://127.0.0.1:5080
+          Storage__Path: /tmp/test-store.json
+      - name: Every screen
+        run: |
+          (cd .. && EXPO_PUBLIC_BOOK_ON_WEB=1 npx expo export --platform web --output-dir /tmp/webt)
+          npm run screens

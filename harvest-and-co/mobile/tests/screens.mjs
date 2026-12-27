@@ -1,0 +1,333 @@
+/**
+ * Uses the app the way a person with a phone does: every form, each compulsory field missing, each optional field
+ * empty and filled, wrong entries, double taps, a whole deal in both ways of working, and restarts in between.
+ * APP is a web build made with EXPO_PUBLIC_BOOK_ON_WEB=1.
+ */
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const APP = process.env.APP ?? '/tmp/webt';
+const only = process.env.ONLY;
+const server = http.createServer((q, r) => {
+  let f = path.join(APP, decodeURIComponent(q.url.split('?')[0]));
+  if (!f.startsWith(APP) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(APP, 'index.html');
+  r.setHeader('content-type', { '.js': 'text/javascript', '.html': 'text/html', '.ttf': 'font/ttf' }[path.extname(f)] ?? 'application/octet-stream');
+  r.end(fs.readFileSync(f));
+}).listen(0);
+await new Promise((r) => server.once('listening', r));
+const URL_ = `http://localhost:${server.address().port}`;
+
+let passed = 0; const failures = [];
+let p, where = '';
+const ok = (name, good, more = '') => { if (good) passed++; else { failures.push(`${where}: ${name}`); console.log(`  FAILED ${name} ${more}`); } };
+const sleep = (ms) => p.waitForTimeout(ms);
+const words = () => p.evaluate(() => document.body.innerText);
+const button = (name) => p.getByRole('button', { name, exact: true }).last();
+const tap = async (name) => { await button(name).click({ timeout: 5000 }); await sleep(120); };
+/** One choice in a row such as Lots, Tons, Kilos. */
+const choose = async (name) => { await p.getByRole('radio', { name, exact: true }).or(p.getByRole('tab', { name, exact: true })).or(p.getByRole('button', { name, exact: true })).or(p.getByText(name, { exact: true })).last().click({ timeout: 5000 }); await sleep(150); };
+const field = (label) => p.getByLabel(label, { exact: false }).last();
+const type = async (label, value) => { await field(label).fill(value, { timeout: 5000 }); await sleep(30); };
+const valueOf = (label) => field(label).inputValue();
+const grey = async (name) => (await button(name).getAttribute('aria-disabled', { timeout: 5000 })) === 'true' || button(name).isDisabled();
+const sees = async (text, wait = 4000) => { const end = Date.now() + wait; for (;;) { if ((await words()).includes(text)) return true; if (Date.now() > end) return false; await sleep(80); } };
+const gone = async (name, wait = 4000) => { const end = Date.now() + wait; for (;;) { if (!(await button(name).count())) return true; if (Date.now() > end) return false; await sleep(80); } };
+const tab = async (name) => { await p.getByRole('tab', { name: new RegExp('^' + name) }).click({ timeout: 5000 }); await sleep(250); };
+const close = async () => {
+  const c = p.getByRole('button', { name: 'Close', exact: true });
+  await sleep(350); // a sheet that is already sliding away still counts for a moment
+  if (await c.count()) await c.last().click({ timeout: 1500 }).catch(() => {});
+  for (let i = 0; i < 30 && await c.count(); i++) await sleep(60);
+  if (await c.count()) throw new Error('the sheet did not close');
+};
+const row = async (text) => { await p.getByText(text).last().click({ timeout: 5000 }); await sleep(400); };
+const book = async () => JSON.parse(await p.evaluate(() => localStorage.getItem('harvest-book-v1')));
+/** Two taps as fast as a finger can, without waiting for the screen to change. */
+const twice = async (name) => { const b = await button(name).boundingBox().then((x) => x ?? button(name).scrollIntoViewIfNeeded().then(() => button(name).boundingBox())); await button(name).scrollIntoViewIfNeeded(); const at = await button(name).boundingBox() ?? b; await p.mouse.dblclick(at.x + at.width / 2, at.y + at.height / 2, { delay: 15 }); await sleep(900); };
+const fits = async (name) => {
+  const wide = await p.evaluate(() => {
+    const w = innerWidth, bad = [];
+    if (document.documentElement.scrollWidth > w + 1) bad.push('page scrolls sideways');
+    for (const e of document.querySelectorAll('div,input')) {
+      if (e.children.length || !(e.innerText ?? '').trim()) continue;
+      const r = e.getBoundingClientRect();
+      if (r.width && r.right > w + 1 && !e.closest('[data-sideways]')) { let q = e, scrolls = false; while ((q = q.parentElement)) if (/auto|scroll/.test(getComputedStyle(q).overflowX) && q.scrollWidth > q.clientWidth) scrolls = true; if (!scrolls) bad.push(e.innerText.slice(0, 40)); }
+    }
+    return bad;
+  });
+  ok(`${name} fits the screen`, wide.length === 0, wide.join(' | '));
+};
+
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
+async function phone(saved, size = { width: 390, height: 800 }) {
+  const c = await browser.newContext({ viewport: size, hasTouch: true, isMobile: true });
+  if (saved) await c.addInitScript((s) => { if (!localStorage.length) for (const [k, v] of Object.entries(s)) localStorage.setItem(k, v); }, saved);
+  p = await c.newPage();
+  p.on('pageerror', (e) => ok('no crash', false, e.message));
+  p.on('console', (m) => { if (m.type() === 'error' && !/favicon|Failed to load/.test(m.text())) ok('no error in the console', false, m.text().slice(0, 200)); });
+  await p.goto(URL_);
+  await p.waitForFunction(() => document.body.innerText.length > 40, null, { timeout: 20000 });
+  await sleep(500);
+}
+const keep = () => p.evaluate(() => Object.fromEntries(Object.entries(localStorage)));
+const restart = async () => { await p.reload(); await p.waitForFunction(() => document.body.innerText.length > 40); await sleep(700); };
+async function part(name, work) {
+  if (only && !name.includes(only)) return;
+  where = name; const before = failures.length;
+  try { await work(); } catch (e) { ok('finished', false, `${e.message.split('\n').slice(0, 3).join(' ')}\n  on screen: ${(await words().catch(() => '')).slice(-600).replace(/\n/g, ' / ')}`); }
+  console.log(`${failures.length === before ? 'ok    ' : 'FAILED'} ${name}`);
+  await p?.context().close(); 
+}
+
+const lots = async () => (await book()).offers, wishes = async () => (await book()).inquiries, deals = async () => (await book()).matches;
+let empty, people, stocked;
+
+await part('start my own book', async () => {
+  await phone();
+  await tap('Start my own book');
+  const all = { 'Your name': 'Nehal', 'Company name': 'Harvest & Co.', 'Your mobile number': '9811111111' };
+  ok('grey while empty', await grey('Start with an empty book'));
+  for (const missing of Object.keys(all)) {
+    for (const [k, v] of Object.entries(all)) await type(k, k === missing ? '' : v);
+    ok(`grey without ${missing}`, await grey('Start with an empty book'));
+    if (missing !== 'Your mobile number') { await type(missing, '     '); ok(`grey when ${missing} is only spaces`, await grey('Start with an empty book')); }
+  }
+  for (const [k, v] of Object.entries(all)) await type(k, v);
+  await type('Your mobile number', '98111'); ok('grey with half a number', await grey('Start with an empty book'));
+  await type('Your mobile number', '1234567890'); await tap('Start with an empty book'); await sleep(600);
+  ok('a number no mobile can have is refused', (await words()).includes('Start your own book'));
+  await type('Your mobile number', '98-111 11111'); await type('Your mobile number', '9811111111');
+  await twice('Start with an empty book');
+  ok('home opens', await sees('Add supply'));
+  const b = await book(); ok('nothing invented inside', b.people.length === 0 && !b.offers.length && !b.inquiries.length && !b.matches.length, JSON.stringify(Object.keys(b)));
+  for (const t of ['Supply', 'Demand', 'Deals', 'People', 'Home']) { await tab(t); await fits(`empty ${t}`); }
+  await tap('Add supply'); ok('says to add a supplier first', await sees('Add a supplier in People first')); await close();
+  await tap('Add demand'); ok('says to add a buyer first', await sees('Add a buyer in People first')); await close();
+  empty = await keep();
+});
+
+const person = { 'Mobile number': '9812345678', 'GST number': '24ABCDE1234F1Z6', 'Company name': 'Shree Supplier', 'Contact person': 'Raj', City: 'Unjha' };
+const fill = async (o) => { for (const [k, v] of Object.entries(o)) await type(k, v); };
+await part('add supplier and buyer', async () => {
+  await phone(empty); await tab('People');
+  await tap('Add a person');
+  for (const missing of Object.keys(person)) {
+    await fill({ ...person, [missing]: '' });
+    ok(`grey without ${missing}`, await grey('Add supplier'));
+    ok(`says ${missing} is missing`, (await words()).includes('Still needed'));
+    await type(missing, '   '); ok(`grey when ${missing} is only spaces`, await grey('Add supplier'));
+  }
+  await fill(person);
+  for (const bad of ['24ABCDE1234F1Z5', '24ABCDE1234F1Z', '99ABCDE1234F1Z6', '000000000000000', 'ABCDEFGHIJKLMNO']) { await type('GST number', bad); ok(`GST ${bad} refused`, await grey('Add supplier')); }
+  await type('GST number', '24abcde1234f1z6'); ok('small letters are accepted', (await valueOf('GST number')) === '24ABCDE1234F1Z6' && !(await grey('Add supplier')));
+  await type('Mobile number', '1111111111'); await tap('Add supplier'); await sleep(500);
+  ok('impossible mobile refused', (await book()).people.length === 0);
+  await type('Mobile number', person['Mobile number']);
+  await type('Company name', 'x'.repeat(300)); ok('long name is cut at 100', (await valueOf('Company name')).length <= 100);
+  await type('Company name', person['Company name']);
+  await fits('add person'); await twice('Add supplier');
+  ok('two quick taps add one supplier', (await book()).people.length === 1, String((await book()).people.length));
+  await tap('Add a person'); await fill({ ...person, 'Company name': 'Copy' }); await tap('Add supplier'); await sleep(500);
+  ok('same mobile twice refused', (await book()).people.length === 1 && !(await gone('Add supplier', 200)));
+  await close();
+  await tap('Add a person'); await p.getByText('Buyer', { exact: true }).last().click();
+  await fill({ 'Mobile number': '9812345679', 'GST number': '27AABCB5512K1ZS', 'Company name': '<b>Mumbai</b> & "Sons" \u0a88\u0ab8\u0aac\u0a97\u0acb\u0ab2 \ud83c\udf3e', 'Contact person': "D'Souza", City: 'Mumbai' });
+  await tap('Add buyer'); await sleep(700);
+  ok('odd letters shown as typed', await sees('<b>Mumbai</b> & "Sons"'));
+  await tap('Add a person'); await p.getByText('Buyer', { exact: true }).last().click();
+  await fill({ 'Mobile number': '9812345680', 'GST number': '24AABCT3518Q1ZW', 'Company name': 'T', 'Contact person': 'T', City: 'T' });
+  const g = !(await grey('Add buyer')); if (!g) await type('GST number', '27AABCB5512K1ZS'); await tap('Add buyer'); await sleep(600); await close();
+  await restart(); await tab('People'); ok('people are there after a restart', await sees('Shree Supplier'));
+  await row('Shree Supplier'); ok('details open', await sees('24ABCDE1234F1Z6')); await fits('person'); await close();
+  people = await keep();
+});
+
+const buyerName = 'Mumbai';
+await part('add supply', async () => {
+  await phone(people); await tap('Add supply');
+  ok('grey at first and says why', await grey('Add supply') && await sees('Still needed: supplier, purity, asking price'));
+  await tap('Shree Supplier'); await tap('98%'); await type('Asking price', '500');
+  ok('ready with compulsory fields only', !(await grey('Add supply')));
+  await tap('More'); ok('plus adds a lot', (await valueOf('Quantity')) === '2'); await tap('Less'); await tap('Less'); await tap('Less'); ok('never below zero', (await valueOf('Quantity')) === '0'); ok('grey at zero', await grey('Add supply'));
+  for (const [q, bad] of [['', 1], ['0', 1], ['0.00001', 1], ['.', 1], ['1..5', 0], ['-3', 0], ['abc', 1], ['1', 0]]) { await type('Quantity', q); ok(`quantity "${q}" ${bad ? 'refused' : 'is made clean'}`, (await grey('Add supply')) === !!bad, await valueOf('Quantity')); }
+  for (const [q, bad] of [['', 1], ['0', 1], ['0.00', 1], ['.', 1], ['12.345', 0]]) { await type('Asking price', q); ok(`price "${q}"`, (await grey('Add supply')) === !!bad); }
+  ok('price keeps two decimals', (await valueOf('Asking price')) === '12.34');
+  await tap('98%'); await tap('Other'); ok('other purity needs a number', await grey('Add supply'));
+  for (const [q, bad] of [['0', 1], ['101', 1], ['999', 1], ['97.5', 0], ['100', 0]]) { await type('Purity', q); ok(`purity ${q}`, (await grey('Add supply')) === !!bad); }
+  await tap('98%');
+  await type('Quantity', '9999999999'); await type('Asking price', '99999999'); await fits('very big numbers'); await tap('Add supply'); await sleep(500);
+  ok('absurd quantity refused with a reason', (await lots()).length === 0 && !(await gone('Add supply', 200)));
+  await type('Quantity', '1'); await choose('Tons'); ok('1 lot becomes 10 tons', (await valueOf('Quantity')) === '10'); await choose('Kilos'); ok('and 10,000 kilos', (await valueOf('Quantity')) === '10000'); await choose('Lots');
+  await type('Asking price', '500'); await fits('add supply');
+  await twice('Add supply'); ok('two quick taps add one lot', (await lots()).length === 1, String((await lots()).length));
+  const first = (await lots())[0]; ok('saved as typed', first.quantityKg === 10000 && first.askingPricePerKg === 500 && first.grade.purity === 98 && !first.note, JSON.stringify(first));
+  // Every type, with every optional field filled.
+  for (const [kind, purity, mesh] of [['Seed', null, null], ['Seed', '99%', null], ['Khakha', null, null], ['Powder', '95%', '80'], ['Powder', '95%', null]]) {
+    await tab('Home'); await tap('Add supply'); await tap('Shree Supplier');
+    if (!(await button(kind).count())) { ok(`${kind} can be chosen`, false); await close(); continue; }
+    await tap(kind); if (purity) await tap(purity); if (mesh && await button(mesh).count()) await tap(mesh);
+    await type('Asking price', '120.50'); await type('Note', "  Crop 2026, 25 kg bags <i> ' \" ; DROP TABLE  "); const n = (await lots()).length;
+    ok(`${kind} ${purity ?? 'without purity'} ready`, !(await grey('Add supply'))); await tap('Add supply'); await sleep(700); ok(`${kind} saved`, (await lots()).length === n + 1);
+  }
+  ok('note trimmed', (await lots()).some((l) => l.note === "Crop 2026, 25 kg bags <i> ' \" ; DROP TABLE"));
+  await tab('Supply'); await fits('supply'); await row('Shree Supplier'); await sleep(200);
+  ok('lot opens', await sees('Negotiated price')); await fits('lot');
+  await type('Negotiated price', '480'); await tap('Save price'); await sleep(500); ok('negotiated price saved', (await lots()).some((l) => l.negotiatedPricePerKg === 480));
+  await close(); await row('Shree Supplier');
+  await tap('Close this lot'); await sleep(600); ok('lot closed', (await lots()).filter((l) => !l.open).length === 1, JSON.stringify((await lots()).map((l) => l.open)));
+  await close(); await choose('Closed').catch(() => p.getByText('Closed', { exact: true }).last().click()); await fits('closed supply');
+  await restart(); ok('all lots kept', (await lots()).length === 6);
+});
+
+await part('add demand', async () => {
+  await phone(people); await tap('Add demand');
+  ok('grey at first and says why', await grey('Add demand') && await sees('Still needed: buyer, purity'));
+  await p.getByRole('button', { name: new RegExp(buyerName) }).last().click(); await tap('98%');
+  ok('ready with compulsory fields only', !(await grey('Add demand')));
+  await type('Quantity', '0'); ok('grey at zero', await grey('Add demand'));
+  await type('Quantity', '2.5'); await fits('add demand'); await twice('Add demand');
+  ok('two quick taps add one demand', (await wishes()).length === 1); ok('25 tons', (await wishes())[0].quantityKg === 25000);
+  await tap('Add demand'); await p.getByRole('button', { name: new RegExp(buyerName) }).last().click(); await tap('Seed'); await type('Note', 'n'.repeat(500)); ok('note stops at 200', (await valueOf('Note')).length === 200); await tap('Add demand'); await sleep(700);
+  ok('seed without purity, long note', (await wishes()).length === 2);
+  await tab('Demand'); await fits('demand'); await row(buyerName); await fits('demand details');
+  await tap('Find supply'); ok('no lot yet is said plainly', await sees('No other open lot')); await tap('Close this inquiry'); await sleep(600);
+  ok('demand closed', (await wishes()).filter((x) => !x.open).length === 1);
+});
+
+const addLot = async (tons, price, purity = '98%') => { await tab('Home'); await tap('Add supply'); await tap('Shree Supplier'); await tap(purity); await choose('Tons'); await type('Quantity', String(tons)); await type('Asking price', String(price)); await tap('Add supply'); await sleep(700); };
+const addWish = async (tons, purity = '98%') => { await tab('Home'); await tap('Add demand'); await p.getByRole('button', { name: new RegExp(buyerName) }).last().click(); await tap(purity); await choose('Tons'); await type('Quantity', String(tons)); await tap('Add demand'); await sleep(700); };
+const openDeal = async (segment) => { await close(); await tab('Deals'); if (segment) { await p.getByText(segment, { exact: true }).last().click(); await sleep(200); } await row(buyerName); };
+const status = async () => (await deals()).at(-1).status;
+
+await part('match supplier to buyer', async () => {
+  await phone(people); await addLot(10, 500); await addLot(10, 450, '85%'); await addWish(8);
+  stocked = await keep();
+  await tab('Demand'); await row(buyerName); await tap('Find supply'); await sleep(500);
+  ok('both lots offered, lower one marked', await sees('Shree Supplier') && await sees('85')); await fits('choose a lot');
+  await p.getByText('Shree Supplier').first().click(); await sleep(200);
+  ok('filled with what the buyer needs', (await valueOf('Quantity')) === '8');
+  await type('Quantity', '0'); ok('zero refused', await grey('Match 0 kg').catch(() => true));
+  await type('Quantity', '9'); await p.getByRole('button', { name: /^Match / }).last().click(); await sleep(500); ok('more than the buyer needs refused', (await deals()).length === 0);
+  await type('Quantity', '11'); await p.getByRole('button', { name: /^Match / }).last().click(); await sleep(500); ok('more than the lot refused', (await deals()).length === 0);
+  await type('Quantity', '8'); await twice('Match 8 tons'); ok('two quick taps make one match', (await deals()).length === 1);
+  await openDeal(); await fits('new match'); await tap('Cancel match'); ok('asks before cancelling', await button('Keep it').count() > 0); await tap('Keep it'); ok('kept', (await status()) === 'matched');
+  await tap('Cancel match'); await tap('Cancel match'); await sleep(600); ok('cancelled', (await status()) === 'cancelled');
+  await close(); await tab('Demand'); await row(buyerName); await tap('Find supply'); await sleep(400);
+  await p.getByText('Shree Supplier').last().click(); await sleep(200); const any = p.getByRole('button', { name: /^Match .* anyway$/ });
+  ok('lower grade needs "anyway"', await any.count() === 1); if (await any.count()) { await any.click(); await sleep(700); ok('matched on purpose', (await deals()).length === 2); }
+});
+
+async function toBooking() { await tab('Demand'); await row(buyerName); await tap('Find supply'); await sleep(400); await p.getByText('Shree Supplier').first().click(); await sleep(200); await tap('Match 8 tons'); await sleep(700); }
+
+await part('whole deal as trader', async () => {
+  await phone(stocked); await toBooking(); await openDeal();
+  await twice('Ask supplier for a sample'); ok('one sample asked for', (await book()).samples.length === 1);
+  await restart(); await openDeal(); await tap('I have the sample'); await sleep(500);
+  await type('Courier details', 'DTDC 55'); await tap('Sample sent to buyer'); await sleep(500); ok('sent', (await status()) === 'samplesent');
+  await type('Feedback', 'Good swell'); await tap('Approve'); await sleep(500); ok('approved', (await status()) === 'approved');
+  await tap('Send a price quote'); ok('quote needs a price', await grey('Check and send')); await type('Price for this buyer', '530'); await tap('7 days').catch(() => {}); await tap('Check and send'); ok('shows the amount before sending', await sees('42,40,000')); await fits('quote'); await twice('Send quote'); ok('quote saved', (await deals()).at(-1).quote?.pricePerKg === 530);
+  await tap('Price agreed by phone? Book it'); await fits('booking');
+  ok('selling price is compulsory', await grey('Book').catch(async () => grey('Book 8 tons')));
+  await type('You sell at', '530');
+  for (const v of ['', '0']) { await type('You buy at', v); ok(`buying price "${v}" refused`, await p.getByRole('button', { name: /^Book/ }).last().getAttribute('aria-disabled') === 'true'); }
+  await type('You buy at', '500'); await type('Quantity', '11'); await tap('Book 11 tons'); await sleep(500); ok('more than the lot refused', (await status()) === 'approved');
+  await type('Quantity', '8'); await type('GST on goods', '101'); await tap('Book 8 tons'); await sleep(500); ok('GST above 100 refused', (await status()) === 'approved');
+  await type('GST on goods', '5');
+  await p.getByRole('button', { name: 'Other', exact: true }).first().click(); await sleep(200); ok('other terms need days', await grey('Book 8 tons')); await type('Days after delivery', '181'); ok('181 days refused', await grey('Book 8 tons')); await type('Days after delivery', '45'); ok('45 days fine', !(await grey('Book 8 tons')));
+  await p.getByRole('button', { name: 'Advance', exact: true }).first().click(); await sleep(150);
+  await type('You sell at', '490'); ok('warns about a loss', await sees('You lose')); await type('You sell at', '530'); ok('earning shown', await sees('2,40,000'));
+  await twice('Book 8 tons'); await sleep(400); let d = (await deals()).at(-1).deal; ok('booked once', (await deals()).filter((m) => m.status === 'booked').length === 1 && d.payments.length === 0, JSON.stringify(d));
+  await restart(); await openDeal('Running'); await fits('deal');
+  ok('8 tons at 500 and 530 with 5% GST: 44,52,000 in, 42,00,000 out, 2,40,000 earned', await sees('₹44,52,000') && await sees('₹42,00,000') && await sees('₹2,40,000'), (await words()).slice(-900));
+  ok('warns that the advance is unpaid', await sees("hasn't paid in full"));
+  await tap('Money received'); await fits('payment'); await type('Amount', '4452001'); ok('over the total refused', await grey('Save')); await type('Amount', '0'); ok('zero refused', await grey('Save')); await type('Amount', ''); ok('empty refused', await grey('Save'));
+  await type('Amount', '1000000.55'); await choose('Yesterday').catch(() => p.getByText('Yesterday', { exact: true }).last().click()); await type('Bank reference', 'UTR 1'); await twice('Save');
+  d = (await deals()).at(-1).deal; ok('two quick taps save one payment', d.payments.length === 1 && d.payments[0].amount === 1000000.55, JSON.stringify(d.payments));
+  await tap('Money paid'); await type('Amount', '2000000'); ok('warns before paying ahead of the buyer', await button('Save anyway').count() === 1); await tap('Back');
+  await tap('Money paid'); await type('Amount', '900000'); await tap('Save'); await sleep(600);
+  await p.getByLabel(/^Paid /).last().click(); await sleep(200); await twice('Remove, entered by mistake'); ok('wrong payment removed', (await deals()).at(-1).deal.payments.length === 1);
+  await tap('Money received'); ok('rest is filled in to the paisa', (await valueOf('Amount')) === '3451999.45', await valueOf('Amount')); await tap('Save'); await sleep(600);
+  await type('Transport details', 'GJ02 AB 1234'); await twice('Goods dispatched'); await sleep(300); await tap('Goods delivered').catch(() => {}); await sleep(600);
+  d = (await deals()).at(-1).deal; ok('dispatched and delivered', !!d.dispatchedOn && !!d.deliveredOn && d.transport === 'GJ02 AB 1234', JSON.stringify(d));
+  ok('no cancel once money has moved', !(await button('Cancel match').count()));
+  await tap('Money paid'); await tap('Save'); await sleep(700);
+  d = (await deals()).at(-1).deal; ok('finished', d.stage === 'closed' || (await sees('You earned')), d.stage);
+  await restart(); await tab('Deals'); await p.getByText('Finished', { exact: true }).last().click(); await sleep(300); ok('under finished after a restart', await sees(buyerName)); await fits('finished');
+  await tab('Home'); await p.getByLabel('See your money').click(); await sleep(400); await fits('money'); await close();
+  await tab('People'); await row('Shree Supplier'); await fits('supplier account'); await close(); await fits('home after a deal');
+});
+
+await part('whole deal as broker', async () => {
+  await phone(stocked); await tab('Home'); await tap('Your account'); await fits('account');
+  await type('Your usual brokerage', '1.5'); await tap('Save my brokerage'); await sleep(500); await close();
+  await toBooking(); await openDeal(); await twice("Buyer doesn't need a sample"); ok('sample skipped', (await status()) === 'approved');
+  await tap('Price agreed by phone? Book it'); await choose('Broker').catch(() => p.getByText('Broker', { exact: true }).last().click()); await sleep(200);
+  ok('usual brokerage filled in on both sides', (await valueOf('From buyer')) === '1.5' && (await valueOf('From supplier')) === '1.5');
+  await type('Deal price for both sides', '505'); await type('From buyer', '1'); await type('From supplier', '1'); await type('GST on your brokerage', '18'); await fits('broker booking');
+  ok('earns one rupee from each side', await sees('16,000')); await tap('Book 8 tons'); await sleep(700);
+  const d = (await deals()).at(-1).deal; ok('booked as broker', d.mode === 'broker' && d.buyPricePerKg === 505 && d.sellPricePerKg === 505, JSON.stringify(d));
+  await openDeal('Running'); ok('8 tons at 505, ₹1 each side, 18% on brokerage', await sees('₹42,51,440') && await sees('₹42,32,560') && await sees('₹16,000'), (await words()).slice(-900));
+  await tap('Cancel match'); await tap('Cancel match'); await sleep(600); ok('booked deal can be cancelled before anything moves', (await status()) === 'cancelled');
+  ok('goods free again', (await lots()).every((l) => l.bookedKg === 0));
+});
+
+await part('buyer rejects the sample', async () => {
+  await phone(stocked); await toBooking(); await openDeal(); await tap('Ask supplier for a sample'); await sleep(500); await tap('I have the sample'); await sleep(500); await tap('Sample sent to buyer'); await sleep(500);
+  await twice('Reject'); ok('rejected with no reason given', (await status()) === 'rejected'); await close(); await tab('Demand'); ok('demand still open', await sees(buyerName));
+});
+
+await part('rates', async () => {
+  await phone(people); await tab('Home'); const desk = p.getByRole('button', { name: /rate/i }); await desk.last().click(); await sleep(500); await fits('rates');
+  if (!(await sees('Who has answered', 600))) { await p.getByRole('button', { name: /rate/i }).last().click(); await sleep(500); }
+  ok('rate desk opens', await sees('Who has answered')); ok('nothing to publish yet', await grey('Publish the rate'));
+  for (const [i, n] of ['A', 'B', 'C', 'D', 'E'].entries()) {
+    await tap('Add a rate contact'); ok('name is compulsory', await grey('Add contact')); await type('Name', `Trader ${n}`);
+    if (i === 0) { await type('Mobile number', '98'); ok('half a number refused', await grey('Add contact')); await type('Mobile number', ''); }
+    await twice('Add contact'); await p.getByRole('button', { name: `Enter rates from Trader ${n}` }).click(); await sleep(200);
+    ok('rates need one number', await grey('Save rates')); await type('Husk 98%', String(500 + i)).catch(async () => { await p.getByLabel(/98/).last().fill(String(500 + i)); }); await tap('Save rates'); await sleep(500);
+    if (await button('Save rates').count()) { await p.getByRole('button', { name: `Enter rates from Trader ${n}` }).click(); await sleep(200); }
+  }
+  ok('five contacts, five rates', (await sees('from 5 sources', 1500)), (await words()).slice(-500)); await fits('rate desk');
+  await tap('Add my own estimate'); ok('estimate needs purity and price', await grey('Add')); await tap('95%'); await type('Your estimate', '480'); await tap('Add'); await sleep(300); ok('marked as estimate', await sees('Shown as your estimate'));
+  await twice('Publish the rate'); await sleep(400); await tab('Home'); await fits('home with a rate'); ok('rate on the home screen', await sees('Isabgol rate') && await sees('₹50')); await restart(); ok('rate kept', await sees('Isabgol rate'));
+});
+
+await part('backup and restore', async () => {
+  await phone(stocked); const before = await book();
+  const good = JSON.stringify({ format: 'harvest-and-co-book', version: 1, savedAt: new Date().toISOString(), book: before });
+  const load = async (text) => { const [c] = await Promise.all([p.waitForEvent('filechooser'), tap('Restore from a backup file')]); await c.setFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(text) }); await sleep(700); };
+  await phone();
+  for (const [name, text] of [['empty file', ''], ['a photo', '\u0089PNG'], ['half a file', good.slice(0, good.length / 2)], ['another app', '{"format":"x"}'], ['newer version', good.replace('"version":1', '"version":99')]]) { await load(text); ok(`${name} refused`, await button('Restore').count() === 0 && await button('Restore from a backup file').count() === 1); }
+  await load(good); ok('says what is inside', await sees('people: 2') || await sees('people: 3')); await twice('Restore'); ok('opens', await sees('Add supply')); const after = await book();
+  ok('all of it is back', JSON.stringify([after.people, after.offers, after.inquiries, after.matches]) === JSON.stringify([before.people, before.offers, before.inquiries, before.matches]));
+  await p.evaluate(() => localStorage.setItem('harvest-book-v1', '{"cut')); await restart();
+  ok('a damaged book is never replaced by an empty one', (await p.evaluate(() => localStorage.getItem('harvest-book-v1'))) === '{"cut'); ok('restore is still offered', await button('Restore from a backup file').count() === 1);
+});
+
+await part('small old phone', async () => {
+  await phone(stocked, { width: 320, height: 568 }); await toBooking();
+  for (const t of ['Home', 'Supply', 'Demand', 'Deals', 'People']) { await tab(t); await fits(`${t} at 320`); }
+  await tab('Home'); await tap('Add supply'); await fits('supply form at 320'); await tap('Shree Supplier'); await tap('98%'); await type('Asking price', '500'); await tap('Add supply'); await sleep(600); ok('can still save', (await lots()).length === 3);
+  await openDeal(); await tap("Buyer doesn't need a sample"); await sleep(400); await tap('Price agreed by phone? Book it'); await type('You sell at', '99999.99'); await fits('booking at 320');
+});
+
+await part('sample book, all four people', async () => {
+  for (const who of ['Broker (you)', 'Supplier', 'Buyer', 'New user']) {
+    await phone(); await p.getByText(who, { exact: true }).last().click(); await sleep(1200); await fits(`sample ${who}`);
+    const tabs = (await p.getByRole('tab').allInnerTexts()).map((t) => t.split('\n').at(-1)).filter((t) => ['Home', 'Supply', 'Demand', 'Deals', 'People', 'Samples', 'Sales', 'Inquiries', 'Lots'].includes(t));
+    for (const t of tabs) { await tab(t).catch(() => {}); await fits(`${who} ${t}`); }
+    const text = await words();
+    if (who === 'Supplier') ok('a supplier never sees a buyer', !/Sarita|Malabar/.test(text));
+    if (who === 'Buyer') ok('a buyer never sees a supplier', !/Kesar/.test(text));
+    ok(`${who}: own book untouched`, !(await p.evaluate(() => localStorage.getItem('harvest-book-v1'))));
+    if (who !== 'New user') await p.context().close();
+  }
+});
+
+await browser.close(); server.close();
+console.log(`\nSCREENS: ${passed} passed, ${failures.length} failed`);
+for (const f of failures) console.log('  ' + f);
+process.exit(failures.length ? 1 : 0);

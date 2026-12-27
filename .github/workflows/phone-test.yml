@@ -10,7 +10,7 @@ permissions:
 jobs:
   phone:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - id: build
@@ -20,6 +20,13 @@ jobs:
           name: harvest-and-co-test-apk
           path: apk
           run-id: ${{ steps.build.outputs.run }}
+          github-token: ${{ github.token }}
+      # A build people may already have, to prove that updating keeps their data.
+      - uses: actions/download-artifact@v4
+        with:
+          name: harvest-and-co-test-apk
+          path: old
+          run-id: 52139368366
           github-token: ${{ github.token }}
       - name: Allow the emulator to use the processor's speed-up
         run: |
@@ -38,4 +45,4 @@ jobs:
           disable-animations: true
           cores: 4
           ram-size: 4096M
-          script: harvest-and-co/mobile/phone-test/run.sh "$(ls apk/*.apk | head -1)"
+          script: harvest-and-co/mobile/phone-test/run.sh "$(ls apk/*.apk | head -1)" "$(ls old/*.apk | head -1)"

@@ -1,0 +1,86 @@
+# A whole deal on the phone: buyer, lot, demand, match, booking, both payments, goods delivered.
+appId: com.isabgolbroker.app
+---
+- launchApp: { stopApp: true, clearState: false }
+- extendedWaitUntil: { visible: "Good .*, Test", timeout: 90000 }
+- tapOn: "People.*"
+- tapOn: "Add a person"
+- tapOn: "Buyer"
+- tapOn: { text: "Mobile number", index: 1 }
+- inputText: "9812345679"
+- hideKeyboard
+- tapOn: { text: "GST number", index: 1 }
+- inputText: "27AABCB5512K1ZS"
+- hideKeyboard
+- tapOn: { text: "Company name", index: 1 }
+- inputText: "Real Buyer"
+- hideKeyboard
+- scrollUntilVisible: { element: "They agreed to WhatsApp messages" }
+- tapOn: { text: "Contact person", index: 1 }
+- inputText: "Amit"
+- hideKeyboard
+- tapOn: { text: "City", index: 1 }
+- inputText: "Mumbai"
+- hideKeyboard
+- scrollUntilVisible: { element: "Add buyer" }
+- doubleTapOn: "Add buyer"
+- extendedWaitUntil: { visible: "Real Buyer.*", timeout: 20000 }
+- tapOn: "Home"
+- tapOn: "Add supply"
+- tapOn: "Real Supplier"
+- tapOn: "98%"
+- scrollUntilVisible: { element: "Note .optional." }
+- tapOn: { text: "Asking price", index: 1 }
+- inputText: "500"
+- hideKeyboard
+- scrollUntilVisible: { element: { text: "Add supply", below: "Note .optional." } }
+- tapOn: { text: "Add supply", below: "Note .optional." }
+- extendedWaitUntil: { visible: "Add demand", timeout: 20000 }
+- tapOn: "Add demand"
+- tapOn: "Real Buyer"
+- tapOn: "98%"
+- scrollUntilVisible: { element: { text: "Add demand", below: "Note .optional." } }
+- tapOn: { text: "Add demand", below: "Note .optional." }
+- extendedWaitUntil: { visible: "Add supply", timeout: 20000 }
+- tapOn: "Demand(, .*)?"
+- tapOn: ".*Real Buyer.*"
+- tapOn: "Find supply"
+- tapOn: ".*Real Supplier.*"
+- scrollUntilVisible: { element: "Match 10 tons" }
+- tapOn: "Match 10 tons"
+- extendedWaitUntil: { visible: "Matching", timeout: 20000 }
+- tapOn: ".*Real Buyer.*"
+- scrollUntilVisible: { element: "Buyer doesn.t need a sample" }
+- tapOn: "Buyer doesn.t need a sample"
+- scrollUntilVisible: { element: "Price agreed by phone. Book it" }
+- tapOn: "Price agreed by phone. Book it"
+- scrollUntilVisible: { element: "GST on goods" }
+- tapOn: { text: "You sell at", index: 1 }
+- inputText: "530"
+- hideKeyboard
+- scrollUntilVisible: { element: "Book 10 tons", timeout: 40000 }
+- assertVisible: "₹3,00,000"
+- tapOn: "Book 10 tons"
+- extendedWaitUntil: { notVisible: "Book 10 tons", timeout: 20000 }
+- stopApp
+- launchApp: { stopApp: true, clearState: false }
+- extendedWaitUntil: { visible: "Good .*, Test", timeout: 90000 }
+- tapOn: "Deals(, .*)?"
+- tapOn: "Running"
+- tapOn: ".*Real Buyer.*"
+- assertVisible: "₹3,00,000"
+- scrollUntilVisible: { element: "Money received" }
+- tapOn: "Money received"
+- scrollUntilVisible: { element: "Save" }
+- tapOn: "Save"
+- extendedWaitUntil: { notVisible: "Save", timeout: 20000 }
+- scrollUntilVisible: { element: "Goods dispatched" }
+- tapOn: "Goods dispatched"
+- scrollUntilVisible: { element: "Goods delivered" }
+- tapOn: "Goods delivered"
+- extendedWaitUntil: { notVisible: "Goods delivered", timeout: 20000 }
+- scrollUntilVisible: { element: "Money paid", direction: UP }
+- tapOn: "Money paid"
+- scrollUntilVisible: { element: "Save" }
+- tapOn: "Save"
+- extendedWaitUntil: { notVisible: "Save", timeout: 20000 }

@@ -3,23 +3,34 @@ import { indiaDate } from './format';
 
 /**
  * The same sums as api/Deals.cs, for two uses only: showing the result while a booking is being filled in,
- * and the sample data. Everything saved is worked out by the server.
+ * and the version that keeps the book on the phone. With a server, everything saved is worked out there.
+ * Worked in whole paise: ordinary decimals can end a hair short, and then a fully paid deal never closes.
  */
+const paise = (rupees: number) => (Number.isFinite(rupees) ? Math.round(rupees * 100) : 0);
+/** kg x price x (100 + percent)%, rounded to the paisa, half away from zero like the server. */
+function withTax(kg: number, perKg: number, percent: number) {
+  const exact = BigInt(Number.isFinite(kg) ? Math.round(kg) : 0) * BigInt(paise(perKg)) * BigInt(10_000 + paise(percent));
+  return Number((exact + 5_000n) / 10_000n);
+}
 export function sums(b: Pick<Booking, 'quantityKg' | 'buyPricePerKg' | 'sellPricePerKg' | 'buyerBrokeragePerKg' | 'supplierBrokeragePerKg' | 'gstPercent' | 'brokerageGstPercent'>) {
-  const goods = (price: number) => Math.round(b.quantityKg * price * (100 + b.gstPercent)) / 100;
-  const brokerage = (perKg: number) => Math.round(b.quantityKg * perKg * (100 + b.brokerageGstPercent)) / 100;
+  const goods = (price: number) => withTax(b.quantityKg, price, b.gstPercent);
+  const brokerage = (perKg: number) => withTax(b.quantityKg, perKg, b.brokerageGstPercent);
   return {
-    buyerTotal: goods(b.sellPricePerKg) + brokerage(b.buyerBrokeragePerKg),
-    supplierTotal: goods(b.buyPricePerKg) - brokerage(b.supplierBrokeragePerKg),
-    earning: b.quantityKg * (b.sellPricePerKg - b.buyPricePerKg + b.buyerBrokeragePerKg + b.supplierBrokeragePerKg),
+    buyerTotal: (goods(b.sellPricePerKg) + brokerage(b.buyerBrokeragePerKg)) / 100,
+    supplierTotal: (goods(b.buyPricePerKg) - brokerage(b.supplierBrokeragePerKg)) / 100,
+    earning: (b.quantityKg * (paise(b.sellPricePerKg) - paise(b.buyPricePerKg) + paise(b.buyerBrokeragePerKg) + paise(b.supplierBrokeragePerKg))) / 100,
   };
 }
 
 type Stored = Omit<Booking, 'quantityKg'> & { bookedOn: string; dispatchedOn: string | null; deliveredOn: string | null; transport: string | null; payments: Payment[] };
 
+export const paidBy = (d: { payments: Payment[] }, side: string) => d.payments.reduce((sum, p) => sum + (p.side === side ? paise(p.amount) : 0), 0) / 100;
+export const left = (quantityKg: number, d: Omit<Booking, 'quantityKg'> & { payments: Payment[] }, side: 'buyer' | 'supplier') =>
+  (paise(sums({ ...d, quantityKg })[side === 'buyer' ? 'buyerTotal' : 'supplierTotal']) - paise(paidBy(d, side))) / 100;
+
 export function dealView(quantityKg: number, d: Stored): BrokerDeal {
   const totals = sums({ ...d, quantityKg });
-  const paid = (side: string) => d.payments.filter((p) => p.side === side).reduce((sum, p) => sum + p.amount, 0);
+  const paid = (side: string) => paidBy(d, side);
   const dueOn = (t: Terms) => {
     if (t.kind === 'advance') return d.bookedOn;
     if (!d.deliveredOn || t.kind === 'delivery') return d.deliveredOn;
@@ -33,7 +44,7 @@ export function dealView(quantityKg: number, d: Stored): BrokerDeal {
 
 export function moneyView(deals: BrokerDeal[]): Money {
   const today = indiaDate();
-  const add = (pick: (d: BrokerDeal) => number) => deals.reduce((sum, d) => sum + pick(d), 0);
+  const add = (pick: (d: BrokerDeal) => number) => deals.reduce((sum, d) => sum + paise(pick(d)), 0) / 100;
   const receive = (d: BrokerDeal) => d.buyerTotal - d.buyerPaid;
   const pay = (d: BrokerDeal) => d.supplierTotal - d.supplierPaid;
   return {
