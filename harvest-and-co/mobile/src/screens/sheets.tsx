@@ -5,7 +5,7 @@ import { ago, gradeText, gstState, KG_PER_LOT, KG_PER_TON, lotsText, quantityTex
 import { isBroker, isSupplier, useSession } from '../session';
 import { color } from '../theme';
 import { Button, ErrorText, Field, Press, Segments, T } from '../ui/basics';
-import { blankCompany, CompanyFields, companyReady } from '../ui/companyForm';
+import { blankCompany, CompanyFields, companyReady, StillNeeded } from '../ui/companyForm';
 import { Chip, GradePicker, gradeReady } from '../ui/grades';
 import { roleLabel } from '../ui/rows';
 import { Ledger, modeHint, modes } from './Deals';
@@ -185,6 +185,7 @@ export function AddPerson({ close }: { close: () => void }) {
       <CompanyFields value={company} onChange={setCompany} />
       <ContactFields theirs value={chosen} onChange={setContact} />
       <ErrorText>{error}</ErrorText>
+      <StillNeeded company={company} first={phone.length !== 10 && '10-digit mobile number'} />
       <Button label={role === 'supplier' ? 'Add supplier' : 'Add buyer'} busy={!!busy} disabled={phone.length !== 10 || !companyReady(company)}
         onPress={() => run('save', () => api.addPerson({ ...company, ...chosen, role, phone }), `${company.company} added`)} />
     </>

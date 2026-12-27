@@ -6,7 +6,7 @@ import { api, isDemo, type Contact, type Role } from '../api';
 import { useSession } from '../session';
 import { color, gutter } from '../theme';
 import { Button, ErrorText, Field, Press, T } from '../ui/basics';
-import { blankCompany, CompanyFields, companyReady } from '../ui/companyForm';
+import { blankCompany, CompanyFields, companyReady, StillNeeded } from '../ui/companyForm';
 import { Icon, Sack } from '../ui/icons';
 import { ContactFields, likelyLanguage } from './WhatsApp';
 
@@ -72,6 +72,7 @@ export function Register() {
             )}
             <ContactFields value={chosen} onChange={setContact} />
             <ErrorText>{error}</ErrorText>
+            <StillNeeded company={company} last={role !== 'broker' && brokerCode.length < 6 && 'broker code'} />
             <Button label="Send for approval" busy={busy} disabled={!companyReady(company) || (role !== 'broker' && brokerCode.length < 6)} onPress={submit} />
           </Animated.View>
         )}
