@@ -28,6 +28,7 @@
     },
     "backgroundColor": "#06414A",
     "plugins": [
+      "./plugins/androidProjectName",
       "expo-font",
       "expo-secure-store",
       [
