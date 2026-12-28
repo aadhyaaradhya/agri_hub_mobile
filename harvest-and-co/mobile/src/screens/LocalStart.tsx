@@ -32,7 +32,7 @@ export function LocalStart() {
   if (found) return (
     <View style={{ gap: 14 }}>
       <T size={24} weight="bold">Restore this backup?</T>
-      <T size={17}>{found.company}, saved on {day(found.savedAt)}. It holds people: {found.people}, lots: {found.lots}, demands: {found.demands}, booked deals: {found.deals}.</T>
+      <T size={17}>{found.company}, saved on {day(found.savedAt)}. It holds parties: {found.people}, lots: {found.lots}, demands: {found.demands}, booked deals: {found.deals}.</T>
       {mine && <T size={17} tone={color.danger}>It replaces the book that is on this phone now.</T>}
       <ErrorText>{error}</ErrorText>
       <Button label={mine ? 'Replace and restore' : 'Restore'} busy={busy} onPress={() => run(async () => { await restoreBackup(found); await enter(); })} />

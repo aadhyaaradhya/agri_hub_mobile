@@ -44,7 +44,7 @@ export function AddStock({ kind, close }: { kind: 'supply' | 'demand'; close: ()
     ? api.addOffer({ supplierId: party ?? undefined, grade, quantityKg: kg, askingPricePerKg: Number(price), note })
     : api.addInquiry({ buyerId: party ?? undefined, grade, quantityKg: kg, note }), supply ? 'Supply added' : isBroker(me) ? 'Demand added' : 'Inquiry added');
 
-  if (isBroker(me) && parties.length === 0) return <T size={18}>Add {supply ? 'a supplier' : 'a buyer'} in People first, then come back here.</T>;
+  if (isBroker(me) && parties.length === 0) return <T size={18}>Add {supply ? 'a supplier' : 'a buyer'} in Parties first, then come back here.</T>;
 
   return (
     <>
@@ -221,15 +221,16 @@ export function AddPerson({ close }: { close: () => void }) {
       <Segments value={role} onChange={setRole} options={[{ value: 'supplier', label: 'Supplier' }, { value: 'buyer', label: 'Buyer' }, { value: 'both', label: 'Both' }]} />
       {role === 'both' && <T size={16} tone={color.inkSoft}>They sell to you and buy from you, under one GST number.</T>}
       <Field label="Mobile number" prefix="+91" keyboardType="phone-pad" maxLength={17} value={phone} onChangeText={(t) => setPhone(mobileDigits(t))} hint={phone.length === 10 && !isMobile(phone) ? 'An Indian mobile number starts with 6, 7, 8 or 9' : sharing.length ? `Also used by ${sharing.map((p) => p.company).join(', ')}. That is fine.` : 'They can log in with this number later'} hintTone={phone.length === 10 && !isMobile(phone) ? color.danger : color.inkSoft} />
-      <CompanyFields value={company} onChange={setCompany} />
-      <ContactFields theirs value={chosen} onChange={setContact} />
-      <ErrorText>{error}</ErrorText>
-      {same ? (
+      <CompanyFields value={company} onChange={setCompany} taken={same && (
         <View style={{ gap: 10 }}>
-          <T size={16}>{`${same.company} already has this GST number, as ${same.role === 'both' ? 'supplier and buyer' : `a ${same.role}`}.${covered ? ' You can use them right away.' : same.status === 'approved' ? ' You don\'t need to add them again.' : ' Approve them in People first.'}`}</T>
+          <T size={16}>{`${same.company} already has this GST number, as ${same.role === 'both' ? 'supplier and buyer' : `a ${same.role}`}.${covered ? ' You can use them right away.' : same.status === 'approved' ? ' You don\'t need to add them again.' : ' Approve them in Parties first.'}`}</T>
           {!covered && same.status === 'approved' && <Button label="Make them both" busy={!!busy} onPress={() => run('both', () => api.setPersonRole(same.id, 'both'), `${same.company} is now supplier and buyer`)} />}
         </View>
-      ) : <StillNeeded company={company} first={!isMobile(phone) && '10-digit mobile number'} />}
+      )} />
+      <ContactFields theirs value={chosen} onChange={setContact} />
+      <ErrorText>{error}</ErrorText>
+      {same ? <T size={15} tone={color.inkSoft}>This GST number is already in your book. See the note under it.</T>
+        : <StillNeeded company={company} first={!isMobile(phone) && '10-digit mobile number'} />}
       <Button label={role === 'supplier' ? 'Add supplier' : role === 'buyer' ? 'Add buyer' : 'Add supplier and buyer'} busy={!!busy} disabled={!!same || !isMobile(phone) || !companyReady(company)}
         onPress={() => run('save', () => api.addPerson({ ...company, ...chosen, role, phone }), `${company.company} added`)} />
     </>

@@ -12,7 +12,7 @@ appId: com.isabgolbroker.app
       - assertVisible: "Open"
       - tapOn: "Deals(, .*)?"
       - assertVisible: "Matching"
-      - tapOn: "People(, .*)?"
+      - tapOn: "(People|Parties)(, .*)?"
       - assertVisible: "Real Supplier.*"
       - tapOn: "Home"
       - tapOn: "Your account"

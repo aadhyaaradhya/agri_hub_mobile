@@ -3,5 +3,5 @@ appId: com.isabgolbroker.app
 ---
 - launchApp: { stopApp: true, clearState: false }
 - extendedWaitUntil: { visible: "Good .*, Test", timeout: 90000 }
-- tapOn: "People.*"
+- tapOn: "(People|Parties)(, .*)?"
 - assertVisible: "Real Supplier.*"

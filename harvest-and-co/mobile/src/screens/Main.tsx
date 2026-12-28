@@ -31,7 +31,7 @@ type Open =
   | { kind: 'sample'; sample: Sample };
 
 const tabs: { tab: Tab; label: string }[] = [
-  { tab: 'home', label: 'Home' }, { tab: 'supply', label: 'Supply' }, { tab: 'demand', label: 'Demand' }, { tab: 'matches', label: 'Deals' }, { tab: 'people', label: 'People' },
+  { tab: 'home', label: 'Home' }, { tab: 'supply', label: 'Supply' }, { tab: 'demand', label: 'Demand' }, { tab: 'matches', label: 'Deals' }, { tab: 'people', label: 'Parties' },
 ];
 
 export function Main() {
@@ -67,7 +67,7 @@ function sheetTitle(sheet: Open, broker: boolean) {
   switch (sheet.kind) {
     case 'supply': return 'Add supply';
     case 'demand': return broker ? 'Add demand' : 'Add inquiry';
-    case 'addPerson': return 'Add a person';
+    case 'addPerson': return 'Add a party';
     case 'account': return 'Your account';
     case 'admin': return 'Admin panel';
     case 'offer': return sheet.offer.supplierCompany ?? 'Your lot';
@@ -321,7 +321,7 @@ function People({ open }: { open: (o: Open) => void }) {
   const options: { value: typeof show; label: string }[] = [{ value: 'all', label: 'All' }, { value: 'supplier', label: 'Suppliers' }, { value: 'buyer', label: 'Buyers' }];
   if (me?.roles.includes('superadmin')) options.push({ value: 'broker', label: 'Brokers' });
   return (
-    <Page top={<Title onAdd={() => open({ kind: 'addPerson' })} addLabel="Add a person">People</Title>}>
+    <Page top={<Title onAdd={() => open({ kind: 'addPerson' })} addLabel="Add a party">Parties</Title>}>
       <Segments value={show} onChange={setShow} options={options} />
       {rows.length ? <List>{rows.map((p) => <PersonRow key={p.id} person={p} onPress={() => open({ kind: 'person', person: p })} />)}</List>
         : <Empty title={show === 'broker' ? 'No other brokers yet' : 'Nobody here yet'} body={show === 'broker' ? 'Brokers who register appear here for you to approve.' : `Share your code ${me?.brokerCode} so they can register, or tap plus to add them yourself.`} />}

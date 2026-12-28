@@ -3,12 +3,12 @@ appId: com.isabgolbroker.app
 ---
 - launchApp: { stopApp: true, clearState: false }
 - extendedWaitUntil: { visible: "Good .*, Test", timeout: 90000 }
-- tapOn: "People(, .*)?"
+- tapOn: "(People|Parties)(, .*)?"
 - tapOn: "Real Supplier.*"
 - scrollUntilVisible: { element: "They also buy" }
 - tapOn: "They also buy"
 - extendedWaitUntil: { visible: ".*Supplier and buyer.*", timeout: 20000 }
-- tapOn: "Add a person"
+- tapOn: "Add a (person|party)"
 - tapOn: "Both"
 - tapOn: { text: "Mobile number", index: 1 }
 - inputText: "9812345679"
@@ -38,5 +38,5 @@ appId: com.isabgolbroker.app
 - stopApp
 - launchApp: { stopApp: true, clearState: false }
 - extendedWaitUntil: { visible: "Good .*, Test", timeout: 90000 }
-- tapOn: "People(, .*)?"
+- tapOn: "(People|Parties)(, .*)?"
 - assertVisible: "Second Firm.*"

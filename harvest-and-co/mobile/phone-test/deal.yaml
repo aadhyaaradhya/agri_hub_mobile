@@ -3,8 +3,8 @@ appId: com.isabgolbroker.app
 ---
 - launchApp: { stopApp: true, clearState: false }
 - extendedWaitUntil: { visible: "Good .*, Test", timeout: 90000 }
-- tapOn: "People.*"
-- tapOn: "Add a person"
+- tapOn: "(People|Parties)(, .*)?"
+- tapOn: "Add a (person|party)"
 - tapOn: "Buyer"
 - tapOn: { text: "Mobile number", index: 1 }
 - inputText: "9812345679"

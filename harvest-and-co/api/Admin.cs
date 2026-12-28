@@ -90,7 +90,7 @@ public static class Admin
 
     static readonly Dictionary<string, string> Actions = new()
     {
-        ["POST people"] = "Added a person", ["POST people/{id:guid}/decision"] = "Decided on a sign-up", ["PUT people/{id:guid}/role"] = "Changed supplier or buyer",
+        ["POST people"] = "Added a party", ["POST people/{id:guid}/decision"] = "Decided on a sign-up", ["PUT people/{id:guid}/role"] = "Changed supplier or buyer",
         ["POST offers"] = "Added supply", ["PUT offers/{id:guid}/negotiated-price"] = "Changed the negotiated price", ["POST offers/{id:guid}/close"] = "Closed a lot",
         ["POST inquiries"] = "Added demand", ["POST inquiries/{id:guid}/close"] = "Closed an inquiry",
         ["POST matches"] = "Matched a lot", ["POST matches/{id:guid}/cancel"] = "Cancelled a match", ["POST matches/{id:guid}/quote"] = "Sent a quote",
