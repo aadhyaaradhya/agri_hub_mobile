@@ -8,8 +8,8 @@ permissions:
   contents: write
   actions: read
 env:
-  RUN: 52146360711
-  VERSION: 1.2.0
+  RUN: 52299355715
+  VERSION: 1.3.0
   GH_TOKEN: ${{ github.token }}
   GH_REPO: ${{ github.repository }}
 jobs:
