@@ -19,7 +19,9 @@ jobs:
       - name: Only share a build whose tests all passed
         run: |
           test "$(gh run view $RUN --json conclusion -q .conclusion)" = success
-          echo "COMMIT=$(gh run view $RUN --json headSha -q .headSha)" >> "$GITHUB_ENV"
+          # The tag goes on this commit: GitHub refuses one on an older commit that changed workflow files. The app code must be the same in both.
+          sha=$(gh run view $RUN --json headSha -q .headSha)
+          test "$(gh api repos/$GITHUB_REPOSITORY/compare/$sha...$GITHUB_SHA -q "[.files[].filename | select(startswith(\"harvest-and-co/\"))] | length")" = 0
       - run: gh run download $RUN -n harvest-and-co-test-apk -D apk
       - name: Check the version and the signing key
         run: |
@@ -28,4 +30,4 @@ jobs:
           "$tools/aapt" dump badging "HarvestAndCo-$VERSION.apk" | grep -m1 "versionName='$VERSION'"
           "$tools/apksigner" verify --print-certs "HarvestAndCo-$VERSION.apk" | grep -q fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c
           sha256sum "HarvestAndCo-$VERSION.apk"
-      - run: gh release create "harvest-and-co-$VERSION" "HarvestAndCo-$VERSION.apk" --target "$COMMIT" --title "Harvest & Co. $VERSION for Android" --notes "Test version. Data stays on the phone. Make a backup every day, and don't uninstall the app."
+      - run: gh release create "harvest-and-co-$VERSION" "HarvestAndCo-$VERSION.apk" --target "$GITHUB_SHA" --title "Harvest & Co. $VERSION for Android" --notes "Test version. Data stays on the phone. Make a backup every day, and don't uninstall the app."
