@@ -4,7 +4,7 @@ import Animated, { useAnimatedStyle, withSpring } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { BrokerMatch, BuyerMatch, Inquiry, Offer, Person, Product, Sample } from '../api';
 import { gradeText, greeting, productName, quantity, quantityText } from '../format';
-import { isBroker, isSupplier, useSession } from '../session';
+import { isBroker, isBuyer, isSupplier, useSession } from '../session';
 import { color, gutter } from '../theme';
 import { Button, Press, Segments, T, tick } from '../ui/basics';
 import { GradeBoard } from '../ui/grades';
@@ -219,11 +219,13 @@ function Total({ kg, label, tone }: { kg: number; label: string; tone: string })
 
 function PartyHome({ open }: { open: (o: Open) => void }) {
   const { me, market, offers, inquiries, tried, samples, sales } = useSession();
-  const supplier = isSupplier(me);
+  const both = isSupplier(me) && isBuyer(me);
+  const [side, setSide] = useState<'sell' | 'buy'>('sell');
+  const supplier = both ? side === 'sell' : isSupplier(me);
   const mine = supplier ? offers : inquiries;
   const openKg = mine.filter((x) => x.open).reduce((sum, x) => sum + x.quantityKg - x.bookedKg, 0);
   const byGrade = market.grades.map((g) => ({ ...g, kg: supplier ? g.demandKg : g.supplyKg })).filter((g) => g.kg > 0);
-  const requests = supplier ? samples.filter((x) => x.status !== 'received') : tried;
+  const asked = samples.filter((x) => x.status !== 'received');
   const other = quantity(supplier ? market.demandKg : market.supplyKg);
   const tone = supplier ? '#FF8DB5' : color.supply;
   return (
@@ -239,18 +241,22 @@ function PartyHome({ open }: { open: (o: Open) => void }) {
         </View>
       </Hero>
     }>
+      {both && <Segments value={side} onChange={setSide} options={[{ value: 'sell', label: 'Selling' }, { value: 'buy', label: 'Buying' }]} />}
       <Button label={supplier ? 'Add supply' : 'Add inquiry'} look={supplier ? 'supply' : 'demand'} onPress={() => open({ kind: supplier ? 'supply' : 'demand' })} />
       <RateTeaser onRates={() => open({ kind: 'rates' })} />
-      {requests.length > 0 && (
+      {asked.length > 0 && (
         <View style={{ gap: 10 }}>
-          <T size={22} weight="bold">{supplier ? 'Samples' : `From ${me?.brokerName}`}</T>
-          <List>
-            {supplier ? samples.filter((x) => x.status !== 'received').map((x) => <SupplierSampleRow key={x.id} sample={x} onPress={() => open({ kind: 'sample', sample: x })} />)
-              : tried.map((m) => <BuyerSampleRow key={m.id} match={m} onPress={() => open({ kind: 'tried', match: m })} />)}
-          </List>
+          <T size={22} weight="bold">Samples</T>
+          <List>{asked.map((x) => <SupplierSampleRow key={x.id} sample={x} onPress={() => open({ kind: 'sample', sample: x })} />)}</List>
         </View>
       )}
-      {sales.length > 0 && (
+      {tried.length > 0 && (
+        <View style={{ gap: 10 }}>
+          <T size={22} weight="bold">{`From ${me?.brokerName}`}</T>
+          <List>{tried.map((m) => <BuyerSampleRow key={m.id} match={m} onPress={() => open({ kind: 'tried', match: m })} />)}</List>
+        </View>
+      )}
+      {supplier && sales.length > 0 && (
         <View style={{ gap: 10 }}>
           <T size={22} weight="bold">Your sales</T>
           <List>{sales.map((x) => <SaleRow key={x.id} sale={x} />)}</List>
@@ -311,7 +317,7 @@ function Matches({ open, go }: { open: (o: Open) => void; go: (t: Tab) => void }
 function People({ open }: { open: (o: Open) => void }) {
   const { people, me } = useSession();
   const [show, setShow] = useState<'all' | 'supplier' | 'buyer' | 'broker'>('all');
-  const rows = people.filter((p) => show === 'all' || p.role === show).sort((a, b) => Number(b.status === 'pending') - Number(a.status === 'pending'));
+  const rows = people.filter((p) => show === 'all' || p.role === show || (p.role === 'both' && show !== 'broker')).sort((a, b) => Number(b.status === 'pending') - Number(a.status === 'pending'));
   const options: { value: typeof show; label: string }[] = [{ value: 'all', label: 'All' }, { value: 'supplier', label: 'Suppliers' }, { value: 'buyer', label: 'Buyers' }];
   if (me?.roles.includes('superadmin')) options.push({ value: 'broker', label: 'Brokers' });
   return (

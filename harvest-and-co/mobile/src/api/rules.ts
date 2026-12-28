@@ -41,8 +41,9 @@ const active = (m: Match) => m.status !== 'rejected' && m.status !== 'cancelled'
 /** A step that only makes sense at one point. `from` null means any time while the match is alive. */
 export const step = (m: Match | undefined, from: MatchStatus | null): Problem => (!m ? 'Not found.' : (from ? m.status === from : active(m)) ? null : MOVED);
 
-export function pair(lot: { open: boolean; grade: Grade } | undefined, wish: { open: boolean; grade: Grade } | undefined, already: boolean, acceptLower: boolean): Problem {
+export function pair(lot: { open: boolean; grade: Grade; supplierId: string } | undefined, wish: { open: boolean; grade: Grade; buyerId: string } | undefined, already: boolean, acceptLower: boolean): Problem {
   if (!lot?.open || !wish?.open) return 'This lot or inquiry is closed.';
+  if (lot.supplierId === wish.buyerId) return 'This lot and this inquiry are from the same company.';
   if (lot.grade.product !== wish.grade.product) return 'These are different products.';
   const short = shortfall(lot.grade, wish.grade);
   if (short && !acceptLower) return `${short}.`;

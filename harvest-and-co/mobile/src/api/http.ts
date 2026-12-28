@@ -2,13 +2,18 @@ import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import type { Api, Me } from './types';
 
-const TOKEN = 'session-token';
+const TOKEN = 'session-token', COMPANY = 'company';
 // SecureStore uses the phone's keystore. It does not exist on web, where the session lasts until reload.
 const secure = Platform.OS !== 'web';
 
 /** Talks to the .NET API. */
 export function httpApi(baseUrl: string): Api {
   let token: string | null = null;
+  let company: string | null = null;
+  async function forget() {
+    token = company = null;
+    if (secure) { await SecureStore.deleteItemAsync(TOKEN); await SecureStore.deleteItemAsync(COMPANY); }
+  }
 
   async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
     let response: Response;
@@ -18,6 +23,7 @@ export function httpApi(baseUrl: string): Api {
         headers: {
           ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(company ? { 'X-Company': company } : {}),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
@@ -44,30 +50,34 @@ export function httpApi(baseUrl: string): Api {
     },
     async restore() {
       token = secure ? await SecureStore.getItemAsync(TOKEN) : null;
+      company = secure ? await SecureStore.getItemAsync(COMPANY) : null;
       if (!token) return null;
       try {
         return await call<Me>('GET', '/me');
       } catch (error) {
         if (!(error instanceof SessionEnded)) throw error; // offline: keep the session
-        token = null;
-        if (secure) await SecureStore.deleteItemAsync(TOKEN);
+        await forget();
         return null;
       }
     },
     async signOut() {
       try { await call('POST', '/auth/signout'); } catch { /* sign out on the phone anyway */ }
-      token = null;
-      if (secure) await SecureStore.deleteItemAsync(TOKEN);
+      await forget();
     },
     async deleteAccount() {
       await call('DELETE', '/me');
-      token = null;
-      if (secure) await SecureStore.deleteItemAsync(TOKEN);
+      await forget();
     },
     me: () => call('GET', '/me'),
+    async useCompany(id) {
+      company = id;
+      if (secure) await SecureStore.setItemAsync(COMPANY, id);
+      return call<Me>('GET', '/me');
+    },
     register: (body) => call('POST', '/register', body),
     people: () => call('GET', '/people'),
     addPerson: (body) => call('POST', '/people', body),
+    setPersonRole: (id, role) => call('PUT', `/people/${id}/role`, { role }),
     decide: (id, approve, reason) => call('POST', `/people/${id}/decision`, { approve, reason }),
     offers: () => call('GET', '/offers'),
     addOffer: (body) => call('POST', '/offers', body),

@@ -49,11 +49,11 @@ export function InquiryRow({ inquiry, onPress }: { inquiry: Inquiry; onPress: ()
   );
 }
 
-const roleName = { supplier: 'Supplier', buyer: 'Buyer', broker: 'Broker', superadmin: 'Owner', partner: 'Partner' };
+const roleName = { both: 'Supplier and buyer', supplier: 'Supplier', buyer: 'Buyer', broker: 'Broker', superadmin: 'Owner', partner: 'Partner' };
 export const roleLabel = (p: Person) => roleName[p.role];
 
 export function PersonRow({ person, onPress }: { person: Person; onPress: () => void }) {
-  const tint = person.role === 'supplier' ? [color.supplySoft, color.supplyInk] : person.role === 'buyer' ? [color.demandSoft, color.demandInk] : [color.mist, color.peacock];
+  const tint = person.role === 'supplier' || person.role === 'both' ? [color.supplySoft, color.supplyInk] : person.role === 'buyer' ? [color.demandSoft, color.demandInk] : [color.mist, color.peacock];
   const waiting = person.status === 'pending';
   return (
     <Press onPress={onPress} give={0.985} style={styles.row}>

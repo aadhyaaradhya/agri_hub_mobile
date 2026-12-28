@@ -442,6 +442,64 @@ try
     Check("STOP works for sources too", !(await Desk()).GetProperty("sources")[0].GetProperty("whatsApp").GetBoolean());
     Check("another broker's people don't see it", (await buyer.Get("/rates")).Body == "[]" && (await owner.Get("/rates")).Body == "[]");
 
+    Section("One company that sells and buys, one number for several companies");
+    {
+        var trader = await Login("9000000201"); await Register(trader, "broker", ""); await ApproveAll(owner);
+        async Task<Reply> AddParty(string role, string number, string company, string gstin) => await trader.Post("/people", new { role, phone = number, name = "Raj", company, city = "Unjha", gstin, whatsApp = false, language = "en", dailyRate = false });
+        string IdOf(Reply r) => r.Json.GetProperty("id").GetString()!;
+        var gstOne = NextGstin();
+        var one = await AddParty("both", "9000000202", "Both Ways", gstOne);
+        Check("a company can be added as both", one.Ok && one.Json.GetProperty("role").GetString() == "both");
+        Check("the same GST number is refused, even with another mobile number", !(await AddParty("buyer", "9000000203", "Again", gstOne)).Ok);
+        var two = await AddParty("supplier", "9000000202", "Second Firm", NextGstin());
+        Check("the same mobile number with another GST number is fine", two.Ok);
+        Check("a made-up role is refused", !(await AddParty("superadmin", "9000000204", "X", NextGstin())).Ok);
+        var itsLot = await trader.Post("/offers", new { supplierId = IdOf(one), grade = Husk98, quantityKg = 1000, askingPricePerKg = 531 });
+        var itsNeed = await trader.Post("/inquiries", new { buyerId = IdOf(one), grade = Husk98, quantityKg = 1000 });
+        Check("it can sell and buy", itsLot.Ok && itsNeed.Ok);
+        var lot2 = await trader.Post("/offers", new { supplierId = IdOf(two), grade = Husk98, quantityKg = 1000, askingPricePerKg = 531 });
+        var offered = (await trader.Get($"/inquiries/{IdOf(itsNeed)}/candidates")).Json.EnumerateArray().Select(c => c.GetProperty("offer").GetProperty("id").GetString()).ToList();
+        Check("its own lot is not offered to it", offered.SequenceEqual([IdOf(lot2)]));
+        Check("and can't be matched to it", !(await trader.Post("/matches", new { offerId = IdOf(itsLot), inquiryId = IdOf(itsNeed), quantityKg = 10, acceptLowerGrade = false })).Ok);
+        Check("the other firm's lot can", (await trader.Post("/matches", new { offerId = IdOf(lot2), inquiryId = IdOf(itsNeed), quantityKg = 10, acceptLowerGrade = false })).Ok);
+        // One company in several deals at once, on both sides.
+        async Task<string> BookOne(Reply l, Reply n, int kg)
+        {
+            var match = await trader.Post("/matches", new { offerId = IdOf(l), inquiryId = IdOf(n), quantityKg = kg, acceptLowerGrade = false });
+            if (!match.Ok) return match.Body;
+            await trader.Post($"/matches/{IdOf(match)}/skip-sample", new { });
+            var terms = new { kind = "delivery", days = 0 };
+            var booked = await trader.Post($"/matches/{IdOf(match)}/book", new { mode = "trader", quantityKg = kg, buyPricePerKg = 500, sellPricePerKg = 510, buyerBrokeragePerKg = 0, supplierBrokeragePerKg = 0, gstPercent = 5, brokerageGstPercent = 0, buyerTerms = terms, supplierTerms = terms });
+            return booked.Ok ? "booked" : booked.Body;
+        }
+        var other = await AddParty("buyer", "9000000205", "Other Buyer", NextGstin());
+        var need2 = await trader.Post("/inquiries", new { buyerId = IdOf(other), grade = Husk98, quantityKg = 600 });
+        var lot3 = await trader.Post("/offers", new { supplierId = IdOf(two), grade = Husk98, quantityKg = 5000, askingPricePerKg = 531 });
+        Check("it sells to one buyer", await BookOne(itsLot, need2, 300) == "booked");
+        Check("and again to the same buyer from the same lot", await BookOne(itsLot, need2, 300) == "booked");
+        Check("while it buys from another supplier", await BookOne(lot3, itsNeed, 400) == "booked");
+        Check("in more than one deal", await BookOne(lot3, itsNeed, 600) == "booked");
+        Check("but never more than was asked for", await BookOne(lot3, itsNeed, 1) != "booked");
+        Check("a used side can't be taken away", !(await trader.Put($"/people/{IdOf(one)}/role", new { role = "buyer" })).Ok && !(await trader.Put($"/people/{IdOf(one)}/role", new { role = "supplier" })).Ok);
+        Check("a supplier can become both", (await trader.Put($"/people/{IdOf(two)}/role", new { role = "both" })).Json.GetProperty("role").GetString() == "both");
+        Check("and back, while unused", (await trader.Put($"/people/{IdOf(two)}/role", new { role = "supplier" })).Ok);
+        Check("another broker can't change it", (await owner.Put($"/people/{IdOf(two)}/role", new { role = "both" })).Status == HttpStatusCode.NotFound);
+        Check("nobody becomes a broker this way", !(await trader.Put($"/people/{IdOf(two)}/role", new { role = "broker" })).Ok);
+
+        var person = await Login("9000000202");
+        var both = (await person.Get("/me")).Json;
+        Check("logging in shows both companies", both.GetProperty("companies").GetArrayLength() == 2 && both.GetProperty("company").GetString() == "Both Ways");
+        Check("sells and buys in the app", (await person.Get("/offers")).Json.GetArrayLength() == 1 && (await person.Get("/inquiries")).Json.GetArrayLength() == 1);
+        person.Company = IdOf(two);
+        Check("switching shows the other company's own lot", (await person.Get("/me")).Json.GetProperty("company").GetString() == "Second Firm" && (await person.Get("/offers")).Body is var shownLots && shownLots.Contains(IdOf(lot2)) && !shownLots.Contains(IdOf(itsLot)));
+        Check("which is only a supplier", (await person.Get("/inquiries")).Status == HttpStatusCode.Forbidden);
+        var stranger = await Login("9000000011");
+        stranger.Company = IdOf(two);
+        Check("nobody can switch to a company of another number", (await stranger.Get("/me")).Json.GetProperty("phone").GetString() == "9000000011" && !(await stranger.Get("/offers")).Body.Contains(IdOf(lot2)));
+        var ownNumber = await AddParty("supplier", OwnerPhone, "Owner's Mill", NextGstin());
+        Check("adding a company with the owner's number doesn't change the owner's login", ownNumber.Ok && (await owner.Get("/admin")).Ok && (await owner.Get("/me")).Json.GetProperty("company").GetString() != "Owner's Mill");
+    }
+
     Section("Deleting an account");
     Check("not while a deal is unfinished", !(await foods.Delete("/me")).Ok && (await foods.Get("/me")).Body.Contains("approved"));
     Check("not while others depend on it", !(await owner.Delete("/me")).Ok && !(await dealer.Delete("/me")).Ok);
@@ -611,6 +669,8 @@ class Client
 {
     readonly HttpClient _http = new() { BaseAddress = new Uri("http://127.0.0.1:5099") };
     public Client(string? token = null) { if (token is not null) _http.DefaultRequestHeaders.Authorization = new("Bearer", token); }
+    /// <summary>The company to work as, for a number that has several.</summary>
+    public string Company { set { _http.DefaultRequestHeaders.Remove("X-Company"); _http.DefaultRequestHeaders.Add("X-Company", value); } }
     public Task<Reply> Get(string path) => Read(_http.GetAsync(path));
     public Task<Reply> Post(string path, object body) => Read(_http.PostAsJsonAsync(path, body));
     public Task<Reply> Put(string path, object body) => Read(_http.PutAsJsonAsync(path, body));

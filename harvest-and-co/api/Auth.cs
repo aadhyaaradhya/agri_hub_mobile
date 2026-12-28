@@ -93,6 +93,8 @@ public class SessionAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions> opt
         if (session is null || session.ExpiresAt < DateTimeOffset.UtcNow)
             return Task.FromResult(AuthenticateResult.Fail("Session ended"));
         var identity = new ClaimsIdentity([new("phone", session.Phone), new("session", hash)], Name);
+        // Only a wish: Helpers.Self accepts it only if that company has this mobile number.
+        if (Guid.TryParse(Request.Headers["X-Company"], out var company)) identity.AddClaim(new("company", company.ToString()));
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Name)));
     }
 }

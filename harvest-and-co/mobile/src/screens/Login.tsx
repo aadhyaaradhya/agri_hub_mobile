@@ -3,8 +3,9 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, isDemo } from '../api';
 import { useSession } from '../session';
+import { mobileDigits } from '../format';
 import { brand, color, gutter } from '../theme';
-import { Button, ErrorText, Field, Press, T } from '../ui/basics';
+import { Button, ErrorText, Field, Press, T, useOnEdit } from '../ui/basics';
 import { Scale } from '../ui/scale';
 import { LocalStart } from './LocalStart';
 
@@ -18,6 +19,7 @@ export function Login() {
   const [devCode, setDevCode] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useOnEdit(() => setError(null));
   const codeInput = useRef<ComponentRef<typeof TextInput>>(null);
 
   async function run(work: () => Promise<void>) {
@@ -53,8 +55,8 @@ export function Login() {
         <View style={[styles.panel, { paddingBottom: insets.bottom + 22 }]}>
           {isDemo ? <LocalStart /> : step === 'phone' ? (
             <View style={{ gap: 16 }}>
-              <Field label="Mobile number" prefix="+91" placeholder="98765 43210" keyboardType="phone-pad" autoComplete="tel" maxLength={10} value={phone}
-                onChangeText={(t) => setPhone(t.replace(/\D/g, ''))} onSubmitEditing={() => phone.length === 10 && send(phone)} />
+              <Field label="Mobile number" prefix="+91" placeholder="98765 43210" keyboardType="phone-pad" autoComplete="tel" maxLength={17} value={phone}
+                onChangeText={(t) => setPhone(mobileDigits(t))} onSubmitEditing={() => phone.length === 10 && send(phone)} />
               <ErrorText>{error}</ErrorText>
               <Button label="Send code" busy={busy} disabled={phone.length !== 10} onPress={() => send(phone)} />
             </View>

@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View, type PressableProps, type StyleProp, type TextInputProps, type TextProps, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { color, font } from '../theme';
@@ -52,6 +52,16 @@ export function Button({ label, onPress, look = 'primary', busy, disabled, style
   );
 }
 
+const listeners = new Set<() => void>();
+/** Something on a form was changed. */
+export const edited = () => listeners.forEach((f) => f());
+/** Clears an old error as soon as the person corrects anything, so it can't be taken for a new one. */
+export function useOnEdit(clear: () => void) {
+  const latest = useRef(clear);
+  latest.current = clear;
+  useEffect(() => { const f = () => latest.current(); listeners.add(f); return () => { listeners.delete(f); }; }, []);
+}
+
 export function Field({ label, prefix, suffix, hint, hintTone = color.inkSoft, center, style, ...input }: TextInputProps & {
   label: string; prefix?: string; suffix?: string; hint?: string; hintTone?: string; center?: boolean;
 }) {
@@ -67,7 +77,8 @@ export function Field({ label, prefix, suffix, hint, hintTone = color.inkSoft, c
           maxFontSizeMultiplier={1.4}
           {...input}
           onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
+          onBlur={(e) => { setFocused(false); input.onBlur?.(e); }}
+          onChangeText={(t) => { edited(); input.onChangeText?.(t); }}
           style={[styles.input, center && { textAlign: 'center' }]}
         />
         {suffix ? <T size={16} tone={color.inkSoft}>{suffix}</T> : null}
@@ -93,7 +104,7 @@ export function Segments<V extends string>({ options, value, onChange }: { optio
         {width > 0 && <Animated.View style={[styles.thumb, { width: each }, thumb]} />}
         {options.map((o) => (
           <Pressable key={o.value} accessibilityRole="tab" accessibilityState={{ selected: o.value === value }} style={styles.segment}
-            onPress={() => { tick(); onChange(o.value); }}>
+            onPress={() => { tick(); edited(); onChange(o.value); }}>
             <T size={16} weight={o.value === value ? 'semibold' : 'medium'} tone={o.value === value ? color.ink : color.inkSoft} numberOfLines={1}>{o.label}</T>
           </Pressable>
         ))}

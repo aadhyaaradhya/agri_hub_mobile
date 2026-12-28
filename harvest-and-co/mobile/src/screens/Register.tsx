@@ -1,30 +1,32 @@
 import { useEffect, useState } from 'react';
 import { BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { api, isSample, type Contact, type Role } from '../api';
+import { api, isSample, type Contact, type PartyRole } from '../api';
 import { useSession } from '../session';
 import { color, gutter } from '../theme';
-import { Button, ErrorText, Field, Press, T } from '../ui/basics';
+import { Button, ErrorText, Field, Press, T, useOnEdit } from '../ui/basics';
 import { blankCompany, CompanyFields, companyReady, StillNeeded } from '../ui/companyForm';
 import { Icon, Sack } from '../ui/icons';
 import { ContactFields, likelyLanguage } from './WhatsApp';
 
 const roles = [
-  { role: 'supplier' as Role, title: 'I sell isabgol', body: 'List your lots with your asking price', fill: color.supply, shade: '#A86400' },
-  { role: 'buyer' as Role, title: 'I buy isabgol', body: 'Tell your broker how much you need', fill: '#F0407F', shade: '#8A0E44' },
-  { role: 'broker' as Role, title: 'I am a broker', body: 'Bring your own suppliers and buyers', fill: '#2B8C99', shade: '#04323A' },
+  { role: 'supplier' as PartyRole | 'broker', title: 'I sell isabgol', body: 'List your lots with your asking price', fill: color.supply, shade: '#A86400' },
+  { role: 'buyer' as const, title: 'I buy isabgol', body: 'Tell your broker how much you need', fill: '#F0407F', shade: '#8A0E44' },
+  { role: 'both' as const, title: 'I sell and buy', body: 'One account for both, with one GST number', fill: '#7A5AC8', shade: '#3C2A72' },
+  { role: 'broker' as const, title: 'I am a broker', body: 'Bring your own suppliers and buyers', fill: '#2B8C99', shade: '#04323A' },
 ];
 
 export function Register() {
   const { me, setMe, signOut } = useSession();
   const insets = useSafeAreaInsets();
-  const [role, setRole] = useState<Role | null>(null);
+  const [role, setRole] = useState<PartyRole | 'broker' | null>(null);
   const [company, setCompany] = useState(blankCompany);
   const [contact, setContact] = useState<Contact | null>(null);
   const chosen = contact ?? { whatsApp: true, dailyRate: true, language: likelyLanguage(company.gstin) };
   const [brokerCode, setBrokerCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useOnEdit(() => setError(null));
 
   useEffect(() => {
     const back = BackHandler.addEventListener('hardwareBackPress', () => { if (!role) return false; setRole(null); return true; });

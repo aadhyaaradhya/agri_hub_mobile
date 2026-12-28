@@ -35,7 +35,7 @@ public static class Admin
             if (Phone(body.Phone) is not { } phone) return Problem("Enter a 10-digit Indian mobile number.");
             if (Clean(body.Name) is not { Length: > 0 and <= 100 } name) return Problem("Enter the partner's name.");
             if (s.Users.Exists(u => u.Phone == phone)) return Problem("This mobile number is already registered.", 409);
-            var partner = NewUser(phone, Role.Partner, name, me.Company, "", "", me.Id, AccountStatus.Approved, false, me.Language, false);
+            var partner = NewUser(phone, [Role.Partner], name, me.Company, "", "", me.Id, AccountStatus.Approved, false, me.Language, false);
             s.Users.Add(partner);
             return Results.Ok(PartyOf(partner));
         }));
@@ -80,7 +80,7 @@ public static class Admin
         if (result is IStatusCodeHttpResult { StatusCode: >= 400 }) return result;
         store.Write(s =>
         {
-            if (s.Users.Find(u => u.Phone == PhoneOf(http.User)) is not { } me) return false;
+            if (Self(s, http.User) is not { } me) return false;
             s.Log.Add(new LogEntry { BrokerId = me.Is(Role.Broker) ? me.Id : me.BrokerId ?? me.Id, UserId = me.Id, Who = me.Name, Action = action, Detail = detail });
             if (s.Log.Count > Kept) s.Log.RemoveRange(0, s.Log.Count - Kept);
             return true;
@@ -90,7 +90,7 @@ public static class Admin
 
     static readonly Dictionary<string, string> Actions = new()
     {
-        ["POST people"] = "Added a person", ["POST people/{id:guid}/decision"] = "Decided on a sign-up",
+        ["POST people"] = "Added a person", ["POST people/{id:guid}/decision"] = "Decided on a sign-up", ["PUT people/{id:guid}/role"] = "Changed supplier or buyer",
         ["POST offers"] = "Added supply", ["PUT offers/{id:guid}/negotiated-price"] = "Changed the negotiated price", ["POST offers/{id:guid}/close"] = "Closed a lot",
         ["POST inquiries"] = "Added demand", ["POST inquiries/{id:guid}/close"] = "Closed an inquiry",
         ["POST matches"] = "Matched a lot", ["POST matches/{id:guid}/cancel"] = "Cancelled a match", ["POST matches/{id:guid}/quote"] = "Sent a quote",

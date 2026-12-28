@@ -2,13 +2,14 @@ import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSession } from '../session';
 import { color } from '../theme';
-import { buzz, T } from '../ui/basics';
+import { buzz, T, useOnEdit } from '../ui/basics';
 
 /** Runs a sheet's action: busy state, error text, buzz, then closes the sheet if asked to. */
 export function useAction(close?: () => void) {
   const { act } = useSession();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  useOnEdit(() => setError(null));
   // The button only turns off on the next frame, so a quick double tap needs stopping here.
   const running = useRef(false);
   const run = async (name: string, work: () => Promise<unknown>, done: string) => {

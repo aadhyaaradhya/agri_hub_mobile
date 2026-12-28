@@ -5,7 +5,7 @@ import { captureRef } from 'react-native-view-shot';
 import { api, isSample, type Audience, type Grade, type Language, type RateCard, type RateInput, type RateLine, type RateSource } from '../api';
 import { rateText } from '../api/demoRates';
 import words from '../api/whatsapp.json';
-import { day, gradeText, indiaDate, rupees } from '../format';
+import { day, gradeText, indiaDate, mobileDigits, rupees } from '../format';
 import { useSession } from '../session';
 import { color, font } from '../theme';
 import { Button, ErrorText, Field, Press, Segments, T } from '../ui/basics';
@@ -305,7 +305,7 @@ function AddSource({ done }: { done: () => void }) {
   return (
     <View style={styles.panel}>
       <Field label="Name" value={name} onChangeText={setName} maxLength={100} />
-      <Field label="Mobile number (optional)" prefix="+91" keyboardType="phone-pad" value={phone} onChangeText={(t) => setPhone(t.replace(/\D/g, ''))} maxLength={10} hint="Leave empty if you will call them yourself" />
+      <Field label="Mobile number (optional)" prefix="+91" keyboardType="phone-pad" value={phone} onChangeText={(t) => setPhone(mobileDigits(t))} maxLength={17} hint="Leave empty if you will call them yourself" />
       {phone.length === 10 && (
         <>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}><Chip label={agreed ? 'They agreed to be asked on WhatsApp' : 'Tap if they agreed to be asked on WhatsApp'} on={agreed} onPress={() => setAgreed(!agreed)} /></View>

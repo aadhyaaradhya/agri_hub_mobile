@@ -66,7 +66,7 @@ app.MapPost("/auth/verify", (VerifyRequest body, OtpService otp, Store store) =>
     {
         s.Sessions.RemoveAll(x => x.ExpiresAt < DateTimeOffset.UtcNow);
         s.Sessions.Add(new Session { Phone = phone, TokenHash = Tokens.Hash(token), ExpiresAt = DateTimeOffset.UtcNow.AddDays(30) });
-        return Results.Ok(new { token, me = Me(s, phone) });
+        return Results.Ok(new { token, me = Me(s, phone, Self(s, phone)) });
     });
 });
 
@@ -79,13 +79,13 @@ signedIn.MapPost("/auth/signout", (ClaimsPrincipal who, Store store) => store.Wr
     return Results.NoContent();
 }));
 
-signedIn.MapGet("/me", (ClaimsPrincipal who, Store store) => store.Read(s => Me(s, PhoneOf(who))));
+signedIn.MapGet("/me", (ClaimsPrincipal who, Store store) => store.Read(s => Me(s, PhoneOf(who), Self(s, who))));
 
 // Both app stores require this. Unfinished deals must be settled first, because the other side is owed something.
 signedIn.MapDelete("/me", (ClaimsPrincipal who, Store store) => store.Write(s =>
 {
     var phone = PhoneOf(who);
-    var me = s.Users.Find(u => u.Phone == phone);
+    var me = Self(s, who);
     if (me is not null)
     {
         if (me.Is(Role.SuperAdmin) || s.Users.Exists(u => u.BrokerId == me.Id && u.Status != AccountStatus.Deleted))
@@ -111,13 +111,13 @@ signedIn.MapDelete("/me", (ClaimsPrincipal who, Store store) => store.Write(s =>
 signedIn.MapPost("/register", (RegisterRequest body, ClaimsPrincipal who, Store store) => store.Write(s =>
 {
     var phone = PhoneOf(who);
-    var existing = s.Users.Find(u => u.Phone == phone);
+    var existing = Self(s, who);
     if (existing is not null && existing.Status != AccountStatus.Rejected) return Problem("This number is already registered.", 409);
-    if (ParseRole(body.Role, Role.Supplier, Role.Buyer, Role.Broker) is not { } role) return Problem("Choose supplier, buyer or broker.");
+    if ((body.Role == "broker" ? [Role.Broker] : PartyRoles(body.Role)) is not { } roles) return Problem("Choose supplier, buyer or broker.");
     if (CompanyError(s, body.Name, body.Company, body.Gstin, body.City, existing?.Id) is { } error) return Problem(error);
 
     Guid? brokerId = null;
-    if (role != Role.Broker)
+    if (!roles.Contains(Role.Broker))
     {
         var code = Clean(body.BrokerCode).ToUpperInvariant();
         var broker = s.Users.Find(u => u.Is(Role.Broker) && u.Status == AccountStatus.Approved && u.BrokerCode == code);
@@ -125,9 +125,10 @@ signedIn.MapPost("/register", (RegisterRequest body, ClaimsPrincipal who, Store 
         brokerId = broker.Id;
     }
     if (existing is not null) s.Users.Remove(existing);
-    s.Users.Add(NewUser(phone, role, body.Name, body.Company, body.Gstin, body.City, brokerId, AccountStatus.Pending, body.WhatsApp, body.Language, body.DailyRate));
-    Notify.Registered(s, s.Users[^1]);
-    return Results.Ok(Me(s, phone));
+    var user = NewUser(phone, roles, body.Name, body.Company, body.Gstin, body.City, brokerId, AccountStatus.Pending, body.WhatsApp, body.Language, body.DailyRate);
+    s.Users.Add(user);
+    Notify.Registered(s, user);
+    return Results.Ok(Me(s, phone, user));
 }));
 
 // ---------- People and approvals ----------
@@ -141,11 +142,11 @@ signedIn.MapGet("/people", (ClaimsPrincipal who, Store store) => store.Read(s =>
 signedIn.MapPost("/people", (AddPartyRequest body, ClaimsPrincipal who, Store store) => store.Write(s =>
 {
     if (Actor(s, who) is not { } me || !me.Is(Role.Broker)) return Forbidden();
-    if (ParseRole(body.Role, Role.Supplier, Role.Buyer) is not { } role) return Problem("Choose supplier or buyer.");
+    if (PartyRoles(body.Role) is not { } roles) return Problem("Choose supplier, buyer or both.");
     if (Phone(body.Phone) is not { } phone) return Problem("Enter a 10-digit Indian mobile number.");
-    if (s.Users.Exists(u => u.Phone == phone)) return Problem("This mobile number is already registered.", 409);
+    // A mobile number may repeat: one person can run several companies. The GST number is what tells companies apart.
     if (CompanyError(s, body.Name, body.Company, body.Gstin, body.City, null) is { } error) return Problem(error);
-    var user = NewUser(phone, role, body.Name, body.Company, body.Gstin, body.City, me.Id, AccountStatus.Approved, body.WhatsApp, body.Language, body.DailyRate);
+    var user = NewUser(phone, roles, body.Name, body.Company, body.Gstin, body.City, me.Id, AccountStatus.Approved, body.WhatsApp, body.Language, body.DailyRate);
     s.Users.Add(user);
     Notify.Added(s, user, me);
     return Results.Ok(PartyOf(user));
@@ -161,6 +162,19 @@ signedIn.MapPost("/people/{id:guid}/decision", (Guid id, DecisionRequest body, C
     user.RejectReason = body.Approve ? null : NullIfEmpty(body.Reason);
     if (body.Approve && user.Is(Role.Broker)) user.BrokerCode = NewBrokerCode(s);
     Notify.Decided(s, user, me);
+    return Results.Ok(PartyOf(user));
+}));
+
+// A supplier who starts buying, or the other way round. Taking a side away is only for one that was never used.
+signedIn.MapPut("/people/{id:guid}/role", (Guid id, PartyRoleRequest body, ClaimsPrincipal who, Store store) => store.Write(s =>
+{
+    if (Actor(s, who) is not { } me || !me.Is(Role.Broker)) return Forbidden();
+    if (PartyRoles(body.Role) is not { } roles) return Problem("Choose supplier, buyer or both.");
+    var user = s.Users.Find(u => u.Id == id && u.BrokerId == me.Id && (u.Is(Role.Supplier) || u.Is(Role.Buyer)) && u.Status == AccountStatus.Approved);
+    if (user is null) return NotFound();
+    if (!roles.Contains(Role.Supplier) && s.Offers.Exists(o => o.SupplierId == id)) return Problem("They have supply in your book, so they stay a supplier.", 409);
+    if (!roles.Contains(Role.Buyer) && s.Inquiries.Exists(i => i.BuyerId == id)) return Problem("They have demand in your book, so they stay a buyer.", 409);
+    user.Roles = roles;
     return Results.Ok(PartyOf(user));
 }));
 
@@ -284,11 +298,10 @@ void SeedOwner(Store store)
 {
     if (Phone(config["Owner:Phone"]) is not { } phone)
         throw new InvalidOperationException("Set Owner:Phone to your 10-digit mobile number.");
-    if (store.Read(s => s.Users.Exists(u => u.Phone == phone))) return;
+    if (store.Read(s => s.Users.Exists(u => u.Phone == phone && (u.Is(Role.SuperAdmin) || u.Is(Role.Broker))))) return;
     store.Write(s =>
     {
-        var owner = NewUser(phone, Role.SuperAdmin, config["Owner:Name"], config["Owner:Company"], "", "", null, AccountStatus.Approved, true, config["Owner:Language"] ?? "gu", true);
-        owner.Roles.Add(Role.Broker);
+        var owner = NewUser(phone, [Role.SuperAdmin, Role.Broker], config["Owner:Name"], config["Owner:Company"], "", "", null, AccountStatus.Approved, true, config["Owner:Language"] ?? "gu", true);
         owner.BrokerCode = NullIfEmpty(config["Owner:BrokerCode"]) ?? NewBrokerCode(s);
         s.Users.Add(owner);
         return true;

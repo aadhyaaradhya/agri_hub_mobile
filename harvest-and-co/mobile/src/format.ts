@@ -117,6 +117,13 @@ export function gstCheckDigit(first14: string) {
   return ALPHABET[(36 - (sum % 36)) % 36];
 }
 
+/** A mobile number as typed, pasted or filled in from contacts: +91 98765 43210, 098765 43210 or 9876543210. */
+export function mobileDigits(text: string) {
+  const d = text.replace(/\D/g, '');
+  return (d.length > 10 && d.startsWith('91') && d.length >= 12 ? d.slice(2) : d.length > 10 && d.startsWith('0') ? d.slice(1) : d).slice(0, 10);
+}
+export const isMobile = (digits: string) => /^[6-9]\d{9}$/.test(digits);
+
 /** Catches typing mistakes. The server repeats this check; neither proves the number is active. */
 export const isValidGstin = (gstin: string) =>
   /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gstin) && gstCheckDigit(gstin.slice(0, 14)) === gstin[14];

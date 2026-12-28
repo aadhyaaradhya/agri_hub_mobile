@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { api, demoAccounts, openOwnBook, openSample, ownBook, resetDemo, restoreBackup, startBook, type Backup } from '../api';
 import { canKeepBook, pickBackup } from '../api/backupFile';
-import { day } from '../format';
+import { day, mobileDigits } from '../format';
 import { useSession } from '../session';
 import { color } from '../theme';
-import { Button, ErrorText, Field, Press, T } from '../ui/basics';
+import { Button, ErrorText, Field, Press, T, useOnEdit } from '../ui/basics';
 
 /** The first screen of the version without a server: the person's own book, or the sample. */
 export function LocalStart() {
@@ -18,6 +18,7 @@ export function LocalStart() {
   const [sure, setSure] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useOnEdit(() => setError(null));
 
   useEffect(() => { ownBook().then(setMine).catch((e: Error) => setError(e.message)).finally(() => setChecked(true)); }, []);
   async function run(work: () => Promise<void>) {
@@ -44,7 +45,7 @@ export function LocalStart() {
       <T size={24} weight="bold">Start your own book</T>
       <Field label="Your name" autoComplete="name" value={form.name} onChangeText={(name) => setForm({ ...form, name })} maxLength={100} />
       <Field label="Company name" value={form.company} onChangeText={(company) => setForm({ ...form, company })} maxLength={100} />
-      <Field label="Your mobile number" prefix="+91" keyboardType="phone-pad" maxLength={10} value={form.phone} onChangeText={(t) => setForm({ ...form, phone: t.replace(/\D/g, '') })} hint="Your data moves to this number when the server is ready" />
+      <Field label="Your mobile number" prefix="+91" keyboardType="phone-pad" maxLength={17} value={form.phone} onChangeText={(t) => setForm({ ...form, phone: mobileDigits(t) })} hint="Your data moves to this number when the server is ready" />
       <ErrorText>{error}</ErrorText>
       <Button label="Start with an empty book" busy={busy} disabled={!form.name.trim() || !form.company.trim() || form.phone.length !== 10}
         onPress={() => run(async () => { await startBook({ name: form.name.trim(), company: form.company.trim(), phone: form.phone }); await enter(); })} />

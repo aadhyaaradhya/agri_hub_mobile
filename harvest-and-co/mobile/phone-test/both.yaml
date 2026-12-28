@@ -1,0 +1,42 @@
+# A supplier starts buying, and a second firm uses the same mobile number.
+appId: com.isabgolbroker.app
+---
+- launchApp: { stopApp: true, clearState: false }
+- extendedWaitUntil: { visible: "Good .*, Test", timeout: 90000 }
+- tapOn: "People(, .*)?"
+- tapOn: "Real Supplier.*"
+- scrollUntilVisible: { element: "They also buy" }
+- tapOn: "They also buy"
+- extendedWaitUntil: { visible: ".*Supplier and buyer.*", timeout: 20000 }
+- tapOn: "Add a person"
+- tapOn: "Both"
+- tapOn: { text: "Mobile number", index: 1 }
+- inputText: "9812345679"
+- hideKeyboard
+- tapOn: { text: "GST number", index: 1 }
+- inputText: "27AABCB5512K1Z5"
+- hideKeyboard
+- assertVisible: "This isn.t a real GST number.*"
+- tapOn: { text: "GST number", index: 1 }
+- eraseText: 20
+- inputText: "29aagcb7383j1z4"
+- hideKeyboard
+- assertVisible: "Looks right.*"
+- tapOn: { text: "Company name", index: 1 }
+- inputText: "Second Firm"
+- hideKeyboard
+- scrollUntilVisible: { element: "They agreed to WhatsApp messages" }
+- tapOn: { text: "Contact person", index: 1 }
+- inputText: "Amit"
+- hideKeyboard
+- tapOn: { text: "City", index: 1 }
+- inputText: "Mumbai"
+- hideKeyboard
+- scrollUntilVisible: { element: "Add supplier and buyer" }
+- tapOn: "Add supplier and buyer"
+- extendedWaitUntil: { visible: "Second Firm.*", timeout: 20000 }
+- stopApp
+- launchApp: { stopApp: true, clearState: false }
+- extendedWaitUntil: { visible: "Good .*, Test", timeout: 90000 }
+- tapOn: "People(, .*)?"
+- assertVisible: "Second Firm.*"

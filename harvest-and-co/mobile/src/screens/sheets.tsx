@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { api, isDemo, isSample, type Contact, type Grade, type Inquiry, type Offer, type Person, type Role } from '../api';
-import { ago, gradeText, gstState, KG_PER_LOT, KG_PER_TON, lotsText, quantityText, rupees } from '../format';
+import { api, isDemo, isSample, type Contact, type Grade, type Inquiry, type Offer, type Person, type PartyRole } from '../api';
+import { ago, gradeText, gstState, isMobile, isValidGstin, KG_PER_LOT, KG_PER_TON, lotsText, mobileDigits, quantityText, rupees } from '../format';
 import { isAdmin, isBroker, isSupplier, useSession } from '../session';
 import { color } from '../theme';
 import { Button, ErrorText, Field, Press, Segments, T } from '../ui/basics';
@@ -21,7 +21,7 @@ export function AddStock({ kind, close }: { kind: 'supply' | 'demand'; close: ()
   const { me, people } = useSession();
   const { busy, error, run } = useAction(close);
   const supply = kind === 'supply';
-  const parties = people.filter((p) => p.status === 'approved' && p.role === (supply ? 'supplier' : 'buyer'));
+  const parties = people.filter((p) => p.status === 'approved' && (p.role === 'both' || p.role === (supply ? 'supplier' : 'buyer')));
   const [party, setParty] = useState<string | null>(null);
   const [grade, setGrade] = useState<Grade>({ product: 'husk', purity: null, mesh: null });
   const [unit, setUnit] = useState<Unit>('lot');
@@ -136,6 +136,23 @@ export function InquirySheet({ inquiry, close, toMatches }: { inquiry: Inquiry; 
   );
 }
 
+/** A company may start as a supplier and buy later. A side is only taken away while nothing was entered for it. */
+function SidesOf({ person, close }: { person: Person; close: () => void }) {
+  const { offers, inquiries } = useSession();
+  const { busy, error, run } = useAction(close);
+  const change = (label: string, role: PartyRole, done: string) => (
+    <Button key={role} label={label} look="quiet" style={{ flex: 1, paddingHorizontal: 8 }} busy={busy === role} disabled={!!busy} onPress={() => run(role, () => api.setPersonRole(person.id, role), done)} />
+  );
+  const buttons = person.role === 'supplier' ? [change('They also buy', 'both', `${person.company} is now a buyer too`)]
+    : person.role === 'buyer' ? [change('They also sell', 'both', `${person.company} is now a supplier too`)]
+      : person.role === 'both' ? [
+        !inquiries.some((i) => i.buyerId === person.id) && change('They only sell', 'supplier', `${person.company} is now a supplier only`),
+        !offers.some((o) => o.supplierId === person.id) && change('They only buy', 'buyer', `${person.company} is now a buyer only`),
+      ].filter(Boolean) : [];
+  if (!buttons.length) return null;
+  return <><ErrorText>{error}</ErrorText><View style={{ flexDirection: 'row', gap: 10 }}>{buttons}</View></>;
+}
+
 export function PersonSheet({ person, close }: { person: Person; close: () => void }) {
   const { me } = useSession();
   const [blocking, setBlocking] = useState(false);
@@ -153,6 +170,7 @@ export function PersonSheet({ person, close }: { person: Person; close: () => vo
         <Fact label="GST state" value={gstState(person.gstin) ?? 'Unknown'} />
       </View>
       <Ledger person={person} />
+      {person.status === 'approved' && <SidesOf person={person} close={close} />}
       {isAdmin(me) && !isDemo && person.status === 'blocked' && <><ErrorText>{error}</ErrorText><Button label="Unblock" look="quiet" busy={!!busy} onPress={() => run('unblock', () => api.setBlocked(person.id, false), `${person.company} can use the app again`)} /></>}
       {isAdmin(me) && !isDemo && person.status === 'approved' && (blocking ? (
         <>
@@ -188,20 +206,31 @@ export function PersonSheet({ person, close }: { person: Person; close: () => vo
 
 export function AddPerson({ close }: { close: () => void }) {
   const { busy, error, run } = useAction(close);
-  const [role, setRole] = useState<Role>('supplier');
+  const { people } = useSession();
+  const [role, setRole] = useState<PartyRole>('supplier');
   const [phone, setPhone] = useState('');
   const [company, setCompany] = useState(blankCompany);
   const [contact, setContact] = useState<Contact | null>(null);
+  // The GST number tells companies apart. Someone who runs several can use one mobile number for all of them.
+  const same = isValidGstin(company.gstin) ? people.find((p) => p.gstin === company.gstin) : undefined;
+  const covered = same && (same.role === role || same.role === 'both');
+  const sharing = !same && isMobile(phone) ? people.filter((p) => p.phone === phone) : [];
   const chosen = contact ?? { whatsApp: false, dailyRate: false, language: likelyLanguage(company.gstin) };
   return (
     <>
-      <Segments value={role} onChange={setRole} options={[{ value: 'supplier', label: 'Supplier' }, { value: 'buyer', label: 'Buyer' }]} />
-      <Field label="Mobile number" prefix="+91" keyboardType="phone-pad" maxLength={10} value={phone} onChangeText={(t) => setPhone(t.replace(/\D/g, ''))} hint="They can log in with this number later" />
+      <Segments value={role} onChange={setRole} options={[{ value: 'supplier', label: 'Supplier' }, { value: 'buyer', label: 'Buyer' }, { value: 'both', label: 'Both' }]} />
+      {role === 'both' && <T size={16} tone={color.inkSoft}>They sell to you and buy from you, under one GST number.</T>}
+      <Field label="Mobile number" prefix="+91" keyboardType="phone-pad" maxLength={17} value={phone} onChangeText={(t) => setPhone(mobileDigits(t))} hint={phone.length === 10 && !isMobile(phone) ? 'An Indian mobile number starts with 6, 7, 8 or 9' : sharing.length ? `Also used by ${sharing.map((p) => p.company).join(', ')}. That is fine.` : 'They can log in with this number later'} hintTone={phone.length === 10 && !isMobile(phone) ? color.danger : color.inkSoft} />
       <CompanyFields value={company} onChange={setCompany} />
       <ContactFields theirs value={chosen} onChange={setContact} />
       <ErrorText>{error}</ErrorText>
-      <StillNeeded company={company} first={phone.length !== 10 && '10-digit mobile number'} />
-      <Button label={role === 'supplier' ? 'Add supplier' : 'Add buyer'} busy={!!busy} disabled={phone.length !== 10 || !companyReady(company)}
+      {same ? (
+        <View style={{ gap: 10 }}>
+          <T size={16}>{`${same.company} already has this GST number, as ${same.role === 'both' ? 'supplier and buyer' : `a ${same.role}`}.${covered ? ' You can use them right away.' : same.status === 'approved' ? ' You don\'t need to add them again.' : ' Approve them in People first.'}`}</T>
+          {!covered && same.status === 'approved' && <Button label="Make them both" busy={!!busy} onPress={() => run('both', () => api.setPersonRole(same.id, 'both'), `${same.company} is now supplier and buyer`)} />}
+        </View>
+      ) : <StillNeeded company={company} first={!isMobile(phone) && '10-digit mobile number'} />}
+      <Button label={role === 'supplier' ? 'Add supplier' : role === 'buyer' ? 'Add buyer' : 'Add supplier and buyer'} busy={!!busy} disabled={!!same || !isMobile(phone) || !companyReady(company)}
         onPress={() => run('save', () => api.addPerson({ ...company, ...chosen, role, phone }), `${company.company} added`)} />
     </>
   );
@@ -222,6 +251,19 @@ function MyBrokerage() {
   );
 }
 
+/** For a mobile number with several companies: which one to work as. */
+function Companies({ close }: { close: () => void }) {
+  const { me, useCompany: work, notify } = useSession();
+  return (
+    <View style={{ gap: 8, paddingVertical: 12 }}>
+      <T size={15} weight="medium" tone={color.inkSoft}>Companies on this mobile number</T>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {me!.companies!.map((c) => <Chip key={c.id} label={c.company} on={c.current} onPress={() => { if (!c.current) work(c.id).then(close, (e: Error) => notify(e.message)); }} />)}
+      </View>
+    </View>
+  );
+}
+
 export function Account({ close, openAdmin }: { close: () => void; openAdmin: () => void }) {
   const { me, signOut, deleteAccount } = useSession();
   const [leaving, setLeaving] = useState(false);
@@ -238,6 +280,7 @@ export function Account({ close, openAdmin }: { close: () => void; openAdmin: ()
       <View>
         <Fact label="Name" value={me?.name ?? ''} />
         {me?.company ? <Fact label="Company" value={me.company} /> : null}
+        {!!me?.companies?.length && <Companies close={close} />}
         <Fact label="Mobile" value={`+91 ${me?.phone}`} />
         {me?.gstin ? <Fact label="GST number" value={me.gstin} /> : null}
         {me?.brokerName ? <Fact label="Your broker" value={me.brokerName} /> : null}

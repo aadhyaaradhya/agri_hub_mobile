@@ -77,6 +77,11 @@ const matches: StoredMatch[] = [
     deal: { mode: 'broker', buyPricePerKg: 545, sellPricePerKg: 545, buyerBrokeragePerKg: 1, supplierBrokeragePerKg: 1, gstPercent: 5, brokerageGstPercent: 0, buyerTerms: { kind: 'advance', days: 0 }, supplierTerms: { kind: 'delivery', days: 0 },
       bookedOn: indiaDate(6), dispatchedOn: indiaDate(3), deliveredOn: indiaDate(0), transport: null, payments: [{ id: 'p2', side: 'buyer', amount: 1_146_500, paidOn: indiaDate(5), reference: 'RTGS' }] } },
 ];
+/** One company can sell and buy. */
+const can = (p: Person | undefined, side: 'supplier' | 'buyer') => p?.role === side || p?.role === 'both';
+const partyRoles: string[] = ['supplier', 'buyer', 'both'];
+/** Still being worked out. Once booked, the rest of the same lot can go to the same buyer in another deal. */
+const unbooked = (m: StoredMatch) => m.status !== 'booked' && !ended(m);
 const ended = (m: StoredMatch) => m.status === 'rejected' || m.status === 'cancelled';
 const left = (x: { quantityKg: number; bookedKg: number }) => x.quantityKg - x.bookedKg;
 function recount() {
@@ -177,7 +182,7 @@ function wellFormed(s: Snapshot): boolean {
     && termsOk(d.buyerTerms) && termsOk(d.supplierTerms) && date(d.bookedOn) && [d.dispatchedOn, d.deliveredOn].every((x) => x === null || date(x)) && maybe(d.transport)
     && d.payments.every((p) => filled(p.id) && (p.side === 'buyer' || p.side === 'supplier') && amount(p.amount) && date(p.paidOn) && maybe(p.reference));
   return phones.has(s.owner.phone)
-    && s.people.every((p) => ['supplier', 'buyer'].includes(p.role) && ['approved', 'pending', 'rejected'].includes(p.status) && [p.name, p.company, p.city, p.gstin, p.phone].every(filled) && phones.has(p.phone) && date(p.createdAt))
+    && s.people.every((p) => partyRoles.includes(p.role) && ['approved', 'pending', 'rejected'].includes(p.status) && [p.name, p.company, p.city, p.gstin, p.phone].every(filled) && phones.has(p.phone) && date(p.createdAt))
     && s.offers.every((o) => person(o.supplierId) && gradeOk(o.grade) && amount(o.quantityKg) && amount(o.askingPricePerKg) && amount(o.bookedKg) && (o.negotiatedPricePerKg === null || amount(o.negotiatedPricePerKg)) && filled(o.supplierCompany) && typeof o.open === 'boolean' && maybe(o.note) && date(o.createdAt))
     && s.inquiries.every((i) => person(i.buyerId) && gradeOk(i.grade) && amount(i.quantityKg) && amount(i.bookedKg) && filled(i.buyerCompany) && typeof i.open === 'boolean' && maybe(i.note) && date(i.createdAt))
     && s.samples.every((x) => filled(x.id) && lot(x.offerId) && ['requested', 'sent', 'received'].includes(x.status) && filled(x.code) && date(x.requestedAt))
@@ -235,17 +240,20 @@ export function demoApi(): Api {
 
 const byId = <T extends { id: string }>(list: T[], wanted: string) => list.find((x) => x.id === wanted);
 const NONE = 'Not found.';
-const partyOk = (wanted: string | undefined, role: string) => wanted === undefined || people.some((p) => p.id === wanted && p.role === role && p.status === 'approved');
+const partyOk = (wanted: string | undefined, side: 'supplier' | 'buyer') => wanted === undefined || people.some((p) => p.id === wanted && can(p, side) && p.status === 'approved');
 /** Runs before the change of the same name. Taps by the invented supplier and buyer in the sample pass through the same rules. */
 const checks: { [K in keyof Api]?: (...a: Parameters<Api[K]>) => rules.Problem } = {
-  addPerson: (b) => (b.role !== 'supplier' && b.role !== 'buyer' ? 'Choose supplier or buyer.' : rules.person(b)),
+  addPerson: (b) => (!partyRoles.includes(b.role) ? 'Choose supplier, buyer or both.' : rules.person(b)),
+  setPersonRole: (personId, role) => (!partyRoles.includes(role) ? 'Choose supplier, buyer or both.' : byId(people, personId)?.status !== 'approved' ? NONE
+    : role === 'buyer' && offers.some((o) => o.supplierId === personId) ? 'They have supply in your book, so they stay a supplier.'
+      : role === 'supplier' && inquiries.some((i) => i.buyerId === personId) ? 'They have demand in your book, so they stay a buyer.' : null),
   decide: (personId) => { const p = byId(people, personId); return !p ? NONE : p.status !== 'pending' ? 'This request has already been decided.' : null; },
   addOffer: (b) => rules.stock(b) ?? (rules.validPrice(b.askingPricePerKg) ? null : 'Enter the asking price per kg.') ?? (partyOk(b.supplierId, 'supplier') ? null : 'Choose one of your approved suppliers.'),
   addInquiry: (b) => rules.stock(b) ?? (partyOk(b.buyerId, 'buyer') ? null : 'Choose one of your approved buyers.'),
   setNegotiatedPrice: (offerId, price) => (!byId(offers, offerId) ? NONE : price === null ? null : rules.price(price)),
   closeOffer: (offerId) => (byId(offers, offerId) ? null : NONE),
   closeInquiry: (inquiryId) => (byId(inquiries, inquiryId) ? null : NONE),
-  addMatch: (b) => rules.pair(byId(offers, b.offerId), byId(inquiries, b.inquiryId), matches.some((m) => m.offerId === b.offerId && m.inquiryId === b.inquiryId && !ended(m)), b.acceptLowerGrade) ?? rules.quantity(b.quantityKg),
+  addMatch: (b) => rules.pair(byId(offers, b.offerId), byId(inquiries, b.inquiryId), matches.some((m) => m.offerId === b.offerId && m.inquiryId === b.inquiryId && unbooked(m)), b.acceptLowerGrade) ?? rules.quantity(b.quantityKg),
   askForSample: (offerId) => (!byId(offers, offerId)?.open ? NONE : samples.some((x) => x.offerId === offerId) ? 'You already asked for a sample of this lot.' : null),
   markSampleSent: (sampleId, courier) => { const x = byId(samples, sampleId); return !x ? NONE : x.status !== 'requested' ? 'This sample is already marked as sent.' : rules.note(courier); },
   markSampleReceived: (sampleId) => (byId(samples, sampleId) ? null : NONE),
@@ -277,7 +285,7 @@ function memoryApi(): Api {
     const p = self();
     const blank = { ...(contacts.get(phone) ?? { whatsApp: false, language: null, dailyRate: false }), phone, brokerCode: null, dealMode: null, rejectReason: null };
     return p
-      ? { ...blank, status: p.status, roles: [p.role], name: p.name, company: p.company, city: p.city, gstin: p.gstin, brokerName: p.role === 'broker' ? null : owner.name }
+      ? { ...blank, status: p.status, roles: p.role === 'both' ? ['supplier', 'buyer'] : [p.role], name: p.name, company: p.company, city: p.city, gstin: p.gstin, brokerName: p.role === 'broker' ? null : owner.name }
       : { ...blank, status: 'new', roles: [], name: null, company: null, city: null, gstin: null, brokerName: null };
   };
   const wait = <T,>(value: T) => new Promise<T>((done) => setTimeout(() => done(value), 220));
@@ -325,16 +333,18 @@ function memoryApi(): Api {
     people: () => wait(newestFirst(people)),
     async addPerson(body) {
       await wait(null);
-      if (body.phone === owner.phone || people.some((p) => p.phone === body.phone)) throw new Error('This mobile number is already registered.');
+      // A mobile number may repeat: one person can run several companies.
       checkGst(body.gstin);
       const { whatsApp, language, dailyRate, ...typed } = body;
       const details = { ...typed, name: body.name.trim(), company: body.company.trim(), city: body.city.trim() };
       const person: Person = { id: id(), status: 'approved', createdAt: new Date().toISOString(), ...details };
       people.push(person);
-      contacts.set(body.phone, { whatsApp, language, dailyRate });
+      if (body.phone !== owner.phone) contacts.set(body.phone, { whatsApp, language, dailyRate });
       tell(person, 'account_added', () => [body.name, owner.name!, body.company]);
       return person;
     },
+    async setPersonRole(personId, role) { byId(people, personId)!.role = role; await wait(null); },
+    async useCompany() { return wait(whoAmI()); },
     async decide(personId, approve, reason) {
       await wait(null);
       const person = people.find((p) => p.id === personId)!;
@@ -365,11 +375,11 @@ function memoryApi(): Api {
       return wait({ supplyKg: grades.reduce((sum, t) => sum + t.supplyKg, 0), demandKg: grades.reduce((sum, t) => sum + t.demandKg, 0), grades });
     },
     candidates(inquiryId) {
-      const wanted = inquiries.find((i) => i.id === inquiryId)!.grade;
+      const { grade: wanted, buyerId } = inquiries.find((i) => i.id === inquiryId)!;
       const gap = (o: StoredOffer) => Math.abs((o.grade.purity ?? 0) - (wanted.purity ?? 0));
       const price = (o: StoredOffer) => o.negotiatedPricePerKg ?? o.askingPricePerKg;
       return wait(offers
-        .filter((o) => o.open && left(o) > 0 && o.grade.product === wanted.product && !matches.some((m) => m.offerId === o.id && m.inquiryId === inquiryId && !ended(m)))
+        .filter((o) => o.open && left(o) > 0 && o.supplierId !== buyerId && o.grade.product === wanted.product && !matches.some((m) => m.offerId === o.id && m.inquiryId === inquiryId && unbooked(m)))
         .map((o) => { const reason = shortfall(o.grade, wanted); return { offer: o as Offer, leftKg: left(o), fits: !reason, reason }; })
         .sort((a, b) => Number(b.fits) - Number(a.fits) || gap(a.offer as StoredOffer) - gap(b.offer as StoredOffer) || price(a.offer as StoredOffer) - price(b.offer as StoredOffer)));
     },
@@ -409,9 +419,9 @@ function memoryApi(): Api {
     async setWhatsApp(contact) { contacts.set(phone, contact); await wait(null); },
     ...demoRates({
       wait,
-      canSee: (audience) => isBroker() || audience === 'everyone' || (audience === 'suppliers' && self()?.role === 'supplier'),
+      canSee: (audience) => isBroker() || audience === 'everyone' || (audience === 'suppliers' && can(self(), 'supplier')),
       ask: (source) => say({ name: source.name, role: 'source' }, source.language, 'rate_ask', () => [source.name, owner.name!], {}),
-      subscribers: () => people.filter((p) => p.status === 'approved' && contacts.get(p.phone)?.dailyRate && contacts.get(p.phone)?.whatsApp),
+      subscribers: () => people.filter((p, i) => people.findIndex((q) => q.phone === p.phone && q.status === 'approved') === i && p.status === 'approved' && contacts.get(p.phone)?.dailyRate && contacts.get(p.phone)?.whatsApp),
       send: (person, date, line) => { const { language } = contacts.get(person.phone)!; say({ name: person.company, role: person.role }, language, 'daily_rate', () => [date, line(language), owner.name!], {}); },
     }),
     messages: () => wait({ connected: false, messages: [...demoMessages].reverse() }),

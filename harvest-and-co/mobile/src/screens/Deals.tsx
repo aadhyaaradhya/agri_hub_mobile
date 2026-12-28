@@ -397,23 +397,34 @@ export function MoneySheet({ openMatch }: { openMatch: (m: BrokerMatch) => void 
   );
 }
 
-/** One party's account with the broker. */
+/** One party's account with the broker. A company that sells and buys has one for each side, and what is left between the two. */
 export function Ledger({ person }: { person: Person }) {
   const { matches } = useSession();
-  const side: Side = person.role === 'buyer' ? 'buyer' : 'supplier';
-  const deals = matches.filter((m) => m.status === 'booked' && m.deal && (side === 'buyer' ? m.buyerId : m.supplierId) === person.id);
-  if (!deals.length) return null;
-  const total = deals.reduce((sum, m) => sum + (side === 'buyer' ? m.deal!.buyerTotal : m.deal!.supplierTotal), 0);
-  const rest = deals.reduce((sum, m) => sum + left(m.deal!, side), 0);
-  const late = deals.filter((m) => left(m.deal!, side) > 0 && due(side === 'buyer' ? m.deal!.buyerDueOn : m.deal!.supplierDueOn).late).length;
+  const accounts = (['supplier', 'buyer'] as const).map((side) => {
+    const deals = matches.filter((m) => m.status === 'booked' && m.deal && (side === 'buyer' ? m.buyerId : m.supplierId) === person.id);
+    return {
+      side, deals: deals.length,
+      total: deals.reduce((sum, m) => sum + (side === 'buyer' ? m.deal!.buyerTotal : m.deal!.supplierTotal), 0),
+      rest: deals.reduce((sum, m) => sum + left(m.deal!, side), 0),
+      late: deals.filter((m) => left(m.deal!, side) > 0 && due(side === 'buyer' ? m.deal!.buyerDueOn : m.deal!.supplierDueOn).late).length,
+    };
+  }).filter((x) => x.deals);
+  if (!accounts.length) return null;
+  const two = accounts.length === 2;
+  const net = two ? accounts[1].rest - accounts[0].rest : 0;
   return (
-    <View>
-      <T size={20} weight="bold">Account</T>
-      <Fact label="Deals" value={`${deals.length}${late ? `, ${late} with late payment` : ''}`} />
-      <Fact label="Total" value={rupees(total)} />
-      <Fact label={side === 'buyer' ? 'Received' : 'Paid'} value={rupees(total - rest)} />
-      <Fact label="Balance" value={rupees(rest)} />
-    </View>
+    <>
+      {accounts.map(({ side, deals, total, rest, late }) => (
+        <View key={side}>
+          <T size={20} weight="bold">{!two ? 'Account' : side === 'buyer' ? 'What they bought' : 'What they sold'}</T>
+          <Fact label="Deals" value={`${deals}${late ? `, ${late} with late payment` : ''}`} />
+          <Fact label="Total" value={rupees(total)} />
+          <Fact label={side === 'buyer' ? 'Received' : 'Paid'} value={rupees(total - rest)} />
+          <Fact label="Balance" value={rupees(rest)} />
+        </View>
+      ))}
+      {two && accounts.every((x) => x.rest > 0) && <T size={16}>{Math.abs(net) < 0.01 ? 'They owe you as much as you owe them.' : net > 0 ? `Both together, they owe you ${rupees(net)}.` : `Both together, you owe them ${rupees(-net)}.`} Every payment is still entered on its own deal.</T>}
+    </>
   );
 }
 

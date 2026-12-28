@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { api, type AdminPanel } from '../api';
-import { ago } from '../format';
+import { ago, mobileDigits } from '../format';
 import { color } from '../theme';
 import { Button, ErrorText, Field, Press, T } from '../ui/basics';
 import { roleLabel } from '../ui/rows';
@@ -51,7 +51,7 @@ export function AdminSheet() {
       {adding ? (
         <>
           <Field label="Partner's name" value={partner.name} onChangeText={(name) => setPartner({ ...partner, name })} maxLength={100} />
-          <Field label="Partner's mobile number" prefix="+91" keyboardType="phone-pad" maxLength={10} value={partner.phone} onChangeText={(t) => setPartner({ ...partner, phone: t.replace(/\D/g, '') })} hint="They log in with this number and see everything at once" />
+          <Field label="Partner's mobile number" prefix="+91" keyboardType="phone-pad" maxLength={17} value={partner.phone} onChangeText={(t) => setPartner({ ...partner, phone: mobileDigits(t) })} hint="They log in with this number and see everything at once" />
           <Button label="Save partner" busy={busy === 'add'} disabled={!!busy || !partner.name.trim() || partner.phone.length !== 10}
             onPress={() => change('add', async () => { await api.addPartner(partner.name.trim(), partner.phone); setAdding(false); setPartner({ name: '', phone: '' }); }, 'Partner added')} />
         </>

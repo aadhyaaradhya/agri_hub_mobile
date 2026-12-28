@@ -6,6 +6,7 @@ public record VerifyRequest(string? Phone, string? Code);
 public record RegisterRequest(string? Role, string? Name, string? Company, string? Gstin, string? City, string? BrokerCode, bool WhatsApp, string? Language, bool DailyRate);
 public record AddPartyRequest(string? Role, string? Phone, string? Name, string? Company, string? Gstin, string? City, bool WhatsApp, string? Language, bool DailyRate);
 public record DecisionRequest(bool Approve, string? Reason);
+public record PartyRoleRequest(string? Role);
 public record GradeRequest(string? Product, decimal? Purity, int? Mesh);
 public record OfferRequest(Guid? SupplierId, GradeRequest? Grade, long QuantityKg, decimal AskingPricePerKg, string? Note);
 public record InquiryRequest(Guid? BuyerId, GradeRequest? Grade, long QuantityKg, string? Note);
@@ -34,7 +35,11 @@ public record PublishRatesRequest(List<RateInput>? Estimates, string? Audience);
 // PRICE PRIVACY: each role gets its own type. A buyer's or supplier's type has no
 // field for a price they must not see, so it cannot leak by forgetting to blank it.
 public record MeView(string Phone, string Status, IEnumerable<string> Roles, string? Name, string? Company,
-    string? City, string? Gstin, string? BrokerName, string? BrokerCode, string? DealMode, bool WhatsApp, string? Language, bool DailyRate, string? RejectReason, decimal? BrokeragePerKg);
+    string? City, string? Gstin, string? BrokerName, string? BrokerCode, string? DealMode, bool WhatsApp, string? Language, bool DailyRate, string? RejectReason, decimal? BrokeragePerKg,
+    IEnumerable<CompanyView> Companies);
+
+/// <summary>Companies that share the signed-in mobile number. Empty when there is only one.</summary>
+public record CompanyView(Guid Id, string Company, bool Current);
 
 /// <summary>For the super admin only.</summary>
 public record AdminView(decimal BrokeragePerKg, IEnumerable<PartyView> Partners, IEnumerable<AdminUserView> Users, IEnumerable<LogView> Log);

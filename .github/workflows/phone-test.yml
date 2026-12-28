@@ -3,7 +3,7 @@ name: Phone test of an APK already built
 on:
   push:
     branches: [harvest-and-co]
-    paths: ['harvest-and-co/mobile/phone-test/**', '.github/workflows/phone-test.yml']
+    paths: ['harvest-and-co/mobile/phone-test/build-run.txt']
 permissions:
   contents: read
   actions: read
@@ -26,7 +26,7 @@ jobs:
         with:
           name: harvest-and-co-test-apk
           path: old
-          run-id: 52139368366
+          run-id: 52146360711
           github-token: ${{ github.token }}
       - name: Allow the emulator to use the processor's speed-up
         run: |

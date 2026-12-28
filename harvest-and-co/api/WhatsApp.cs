@@ -201,8 +201,7 @@ public static class WhatsAppEndpoints
         // Works before approval too, so a waiting person can still turn messages off.
         api.MapPut("/whatsapp", (WhatsAppRequest body, ClaimsPrincipal who, Store store) => store.Write(s =>
         {
-            var phone = PhoneOf(who);
-            if (s.Users.Find(u => u.Phone == phone) is not { } me) return NotFound();
+            if (Self(s, who) is not { } me) return NotFound();
             if (!WhatsAppText.Languages.Contains(body.Language)) return Problem("Choose English, Gujarati or Hindi.");
             me.WhatsApp = body.Enabled;
             me.Language = body.Language!;
@@ -216,7 +215,7 @@ public static class WhatsAppEndpoints
             return Results.Ok(new MessagesView(options.Value.Connected, s.Messages.Where(m => m.BrokerId == me.Id).Reverse().Take(200).Select(m =>
             {
                 var to = s.Users.Find(u => u.Id == m.UserId);
-                return new MessageView(m.Id, m.UserId == me.Id ? "You" : to?.Company ?? s.RateSources.Find(x => x.Id == m.UserId)?.Name ?? m.Phone, m.UserId == me.Id ? "broker" : to is null ? "" : Text(to.Roles[0]),
+                return new MessageView(m.Id, m.UserId == me.Id ? "You" : to?.Company ?? s.RateSources.Find(x => x.Id == m.UserId)?.Name ?? m.Phone, m.UserId == me.Id ? "broker" : to is null ? "" : RoleOf(to),
                     WhatsAppText.Render(m.Template, m.Language, m.Values), WhatsAppText.Templates[m.Template].Buttons.Select(b => WhatsAppText.Button(b, m.Language)),
                     m.Answer is null ? null : WhatsAppText.Button(m.Answer, m.Language), Text(m.Status), m.Error, m.MatchId, m.CreatedAt);
             }).ToList()));
@@ -283,7 +282,7 @@ public static class WhatsAppEndpoints
     static string? Handle(Store s, string from, JsonElement incoming, string appLink)
     {
         var phone = from.StartsWith("91") ? from[2..] : from;
-        var user = s.Users.Find(u => u.Phone == phone);
+        var user = Self(s, phone);
         var language = user?.Language ?? "gu";
         string? Get(string part, string field) => incoming.TryGetProperty(part, out var p) && p.TryGetProperty(field, out var f) ? f.GetString() : null;
 
@@ -294,7 +293,8 @@ public static class WhatsAppEndpoints
             var button = original is null ? null : WhatsAppText.Templates[original.Template].Buttons
                 .FirstOrDefault(b => payload == $"{original.Id}:{b}" || text == WhatsAppText.Button(b, original.Language));
             if (original is null || button is null) return WhatsAppText.Reply("late", language);
-            var me = user is { Status: AccountStatus.Approved } ? user : null;
+            // The company the message was about, which matters when one number has several.
+            var me = s.Users.Find(u => u.Id == original.UserId && u.Phone == phone && u.Status == AccountStatus.Approved);
             if (original.Answer is not null) return null; // Meta sometimes delivers the same tap twice
             var match = s.Matches.Find(m => m.Id == original.MatchId);
             var result = button switch
@@ -318,13 +318,13 @@ public static class WhatsAppEndpoints
         if (user is null && sources.Count > 0) language = sources[0].Language;
         if (words is "STOP" or "બંધ" or "बंद")
         {
-            if (user is not null) user.WhatsApp = false;
+            s.Users.Where(u => u.Phone == phone).ToList().ForEach(u => u.WhatsApp = false);
             sources.ForEach(x => x.WhatsApp = false);
             return WhatsAppText.Reply("stopped", language);
         }
         if ((user is not null || sources.Count > 0) && words is ("START" or "ચાલુ" or "चालू"))
         {
-            if (user is not null) user.WhatsApp = true;
+            s.Users.Where(u => u.Phone == phone).ToList().ForEach(u => u.WhatsApp = true);
             sources.ForEach(x => x.WhatsApp = true);
             return WhatsAppText.Reply("started", language);
         }

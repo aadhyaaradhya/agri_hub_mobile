@@ -6,19 +6,31 @@ namespace IsabgolBroker.Api;
 /// <summary>Checks, lookups and per-role views shared by the endpoints.</summary>
 public static class Helpers
 {
-    public static User NewUser(string phone, Role role, string? name, string? company, string? gstin, string? city, Guid? brokerId, AccountStatus status, bool whatsApp, string? language, bool dailyRate) => new()
+    public static User NewUser(string phone, List<Role> roles, string? name, string? company, string? gstin, string? city, Guid? brokerId, AccountStatus status, bool whatsApp, string? language, bool dailyRate) => new()
     {
-        Phone = phone, Roles = [role], Name = Clean(name), Company = Clean(company), Gstin = Gstin.Normalize(gstin),
+        Phone = phone, Roles = roles, Name = Clean(name), Company = Clean(company), Gstin = Gstin.Normalize(gstin),
         City = Clean(city), BrokerId = brokerId, Status = status, WhatsApp = whatsApp, DailyRate = dailyRate,
         Language = WhatsAppText.Languages.Contains(language) ? language! : "en",
     };
+
+    /// <summary>
+    /// The company the signed-in person is working as. One mobile number can belong to several companies, and the app
+    /// says which one it means (SessionAuthHandler). Without a valid choice it is the one that runs a business, then an approved one.
+    /// </summary>
+    public static User? Self(Store s, ClaimsPrincipal who) => Self(s, PhoneOf(who), who.FindFirstValue("company"));
+
+    public static User? Self(Store s, string phone, string? chosen = null)
+    {
+        var mine = s.Users.Where(u => u.Phone == phone).ToList();
+        return mine.Find(u => u.Id.ToString() == chosen)
+            ?? mine.OrderByDescending(u => u.Is(Role.SuperAdmin) || u.Is(Role.Partner) || u.Is(Role.Broker)).ThenByDescending(u => u.Status == AccountStatus.Approved).FirstOrDefault();
+    }
 
     // The signed-in user, only if approved. Everything past registration goes through this.
     // A partner comes back as the owner they work with, so every rule treats the two alike. Admin.cs asks for the real person instead.
     public static User? Actor(Store s, ClaimsPrincipal who)
     {
-        var phone = PhoneOf(who);
-        var user = s.Users.Find(u => u.Phone == phone && u.Status == AccountStatus.Approved);
+        var user = Self(s, who) is { Status: AccountStatus.Approved } me ? me : null;
         return user is not null && user.Is(Role.Partner) ? s.Users.Find(u => u.Id == user.BrokerId && u.Status == AccountStatus.Approved) : user;
     }
 
@@ -28,19 +40,23 @@ public static class Helpers
     public static User? PartyFor(Store s, User broker, Guid? id, Role role) =>
         s.Users.Find(u => u.Id == id && u.BrokerId == broker.Id && u.Is(role) && u.Status == AccountStatus.Approved);
 
-    public static MeView Me(Store s, string phone)
+    public static MeView Me(Store s, string phone, User? u)
     {
-        var u = s.Users.Find(x => x.Phone == phone);
-        if (u is null) return new MeView(phone, "new", [], null, null, null, null, null, null, null, false, null, false, null, null);
+        if (u is null) return new MeView(phone, "new", [], null, null, null, null, null, null, null, false, null, false, null, null, []);
+        var companies = s.Users.Where(x => x.Phone == phone).Select(x => new CompanyView(x.Id, x.Is(Role.Partner) ? x.Name : x.Company, x.Id == u.Id)).ToList();
         var broker = s.Users.Find(b => b.Id == u.BrokerId);
         // The business they run: their own, or the owner's for a partner.
         var runs = u.Is(Role.Broker) ? u : u.Is(Role.Partner) ? broker : null;
         IEnumerable<string> roles = u.Is(Role.Partner) ? [Text(Role.Partner), Text(Role.Broker)] : u.Roles.Select(r => Text(r));
         return new MeView(phone, Text(u.Status), roles, u.Name, u.Company, u.City, u.Gstin, runs is null ? broker?.Name : null, runs?.BrokerCode, runs is null ? null : Text(runs.DealMode), u.WhatsApp, u.Language, u.DailyRate, u.RejectReason,
-            runs is null ? null : runs.BrokeragePerKg ?? s.Settings.BrokeragePerKg);
+            runs is null ? null : runs.BrokeragePerKg ?? s.Settings.BrokeragePerKg, companies.Count > 1 ? companies : []);
     }
 
-    public static PartyView PartyOf(User u) => new(u.Id, Text(u.Roles[0]), Text(u.Status), u.Name, u.Company, u.City, u.Gstin, u.Phone, u.CreatedAt);
+    /// <summary>One company can sell and buy. It is one record, because a GST number is one company.</summary>
+    public static string RoleOf(User u) => u.Is(Role.Supplier) && u.Is(Role.Buyer) ? "both" : Text(u.Roles[0]);
+    public static List<Role>? PartyRoles(string? value) => value switch { "supplier" => [Role.Supplier], "buyer" => [Role.Buyer], "both" => [Role.Supplier, Role.Buyer], _ => null };
+
+    public static PartyView PartyOf(User u) => new(u.Id, RoleOf(u), Text(u.Status), u.Name, u.Company, u.City, u.Gstin, u.Phone, u.CreatedAt);
 
     public static BrokerOfferView ForBroker(Store s, Offer o)
     {

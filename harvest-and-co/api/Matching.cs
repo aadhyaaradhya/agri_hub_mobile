@@ -17,8 +17,8 @@ public static class Matching
             if (Actor(s, who) is not { } me || !me.Is(Role.Broker)) return Forbidden();
             if (s.Inquiries.Find(i => i.Id == id && i.BrokerId == me.Id) is not { } inquiry) return NotFound();
             return Results.Ok(s.Offers
-                .Where(o => o.BrokerId == me.Id && o.Open && o.Grade.Product == inquiry.Grade.Product && s.LeftKg(o) > 0)
-                .Where(o => !s.Matches.Exists(m => m.OfferId == o.Id && m.InquiryId == id && IsActive(m)))
+                .Where(o => o.BrokerId == me.Id && o.Open && o.SupplierId != inquiry.BuyerId && o.Grade.Product == inquiry.Grade.Product && s.LeftKg(o) > 0)
+                .Where(o => !s.Matches.Exists(m => m.OfferId == o.Id && m.InquiryId == id && IsUnbooked(m)))
                 .Select(o => (Offer: o, Short: GradeRules.Shortfall(o.Grade, inquiry.Grade)))
                 .OrderBy(x => x.Short is not null)
                 .ThenBy(x => Math.Abs((x.Offer.Grade.Purity ?? 0) - (inquiry.Grade.Purity ?? 0)))
@@ -43,9 +43,10 @@ public static class Matching
             var offer = s.Offers.Find(o => o.Id == body.OfferId && o.BrokerId == me.Id && o.Open);
             var inquiry = s.Inquiries.Find(i => i.Id == body.InquiryId && i.BrokerId == me.Id && i.Open);
             if (offer is null || inquiry is null) return NotFound();
+            if (offer.SupplierId == inquiry.BuyerId) return Problem("This lot and this inquiry are from the same company.");
             if (offer.Grade.Product != inquiry.Grade.Product) return Problem("These are different products.");
             if (GradeRules.Shortfall(offer.Grade, inquiry.Grade) is { } shortfall && !body.AcceptLowerGrade) return Problem(shortfall + ".");
-            if (s.Matches.Exists(m => m.OfferId == offer.Id && m.InquiryId == inquiry.Id && IsActive(m))) return Problem("These two are already matched.", 409);
+            if (s.Matches.Exists(m => m.OfferId == offer.Id && m.InquiryId == inquiry.Id && IsUnbooked(m))) return Problem("These two are already matched.", 409);
             if (QuantityProblem(s, offer, inquiry, body.QuantityKg) is { } error) return Problem(error);
             var match = new Match { BrokerId = me.Id, OfferId = offer.Id, InquiryId = inquiry.Id, QuantityKg = body.QuantityKg };
             s.Matches.Add(match);
@@ -158,6 +159,8 @@ public static class Matching
         return change(s, match) is { } error ? Problem(error) : Results.Ok(MatchForBroker(s, match));
     });
 
+    /// <summary>Still being worked out. Once it is booked, the rest of the same lot can go to the same buyer in another deal.</summary>
+    internal static bool IsUnbooked(Match m) => IsActive(m) && m.Status != MatchStatus.Booked;
     internal static bool IsActive(Match m) => m.Status is not (MatchStatus.Rejected or MatchStatus.Cancelled);
     internal static Guid BuyerOf(Store s, Match m) => s.Inquiries.First(i => i.Id == m.InquiryId).BuyerId;
 

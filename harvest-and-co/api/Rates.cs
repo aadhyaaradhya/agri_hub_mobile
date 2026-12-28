@@ -34,7 +34,7 @@ public static partial class Rates
                 s.RateSources.Where(x => x.BrokerId == me.Id).Select(x => new RateSourceView(x.Id, x.Name, x.Phone, x.WhatsApp, x.Language)).ToList(),
                 s.RateReports.Where(r => r.BrokerId == me.Id && r.Date == today).Select(r => new RateReportView(r.Id, r.SourceId, Text(r.Grade.Product), r.Grade.Purity, r.PricePerKg, r.Counted)).ToList(),
                 lines.Where(l => l.Sources >= SourcesNeeded).Select(View).ToList(), lines.Where(l => l.Sources < SourcesNeeded).Select(View).ToList(),
-                card is not null, card is null ? null : Text(card.Audience), s.Users.Count(u => Subscribed(u, me))));
+                card is not null, card is null ? null : Text(card.Audience), s.Users.Where(u => Subscribed(u, me)).DistinctBy(u => u.Phone).Count()));
         })));
 
         api.MapPost("/rates/sources", (RateSourceRequest body, ClaimsPrincipal who, Store store) => store.Write(s => ForBroker(s, who, me =>
@@ -91,7 +91,7 @@ public static partial class Rates
             var first = s.RateCards.RemoveAll(c => c.BrokerId == me.Id && c.Date == today) == 0;
             var card = new RateCard { BrokerId = me.Id, Date = today, Lines = Sorted(lines), Audience = Enum.GetValues<RateAudience>().First(a => Text(a) == body.Audience) };
             s.RateCards.Add(card);
-            if (first) foreach (var user in s.Users.Where(u => Subscribed(u, me) && CanSee(u, card)).ToList()) Notify.RatePublished(s, me, user, card);
+            if (first) foreach (var user in s.Users.Where(u => Subscribed(u, me) && CanSee(u, card)).DistinctBy(u => u.Phone).ToList()) Notify.RatePublished(s, me, user, card);
             return Results.NoContent();
         })));
     }

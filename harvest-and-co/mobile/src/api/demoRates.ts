@@ -94,7 +94,7 @@ export function demoRates({ wait, canSee, ask, subscribers, send }: Help): RateA
       const old = todays();
       if (old) cards.splice(cards.indexOf(old), 1);
       cards.unshift({ date: indiaDate(), lines: all, audience, publishedAt: new Date().toISOString() });
-      if (!old) for (const p of subscribers()) if (audience === 'everyone' || (audience === 'suppliers' && p.role === 'supplier')) send(p, indiaDate().slice(8) + '/' + indiaDate().slice(5, 7), (l) => all.map((x) => rateText(x, l)).join(' | '));
+      if (!old) for (const p of subscribers()) if (audience === 'everyone' || (audience === 'suppliers' && p.role !== 'buyer')) send(p, indiaDate().slice(8) + '/' + indiaDate().slice(5, 7), (l) => all.map((x) => rateText(x, l)).join(' | '));
       await wait(null);
     },
   };

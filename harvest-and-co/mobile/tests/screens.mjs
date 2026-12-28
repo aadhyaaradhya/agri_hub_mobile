@@ -122,16 +122,17 @@ await part('add supplier and buyer', async () => {
   }
   await fill(person);
   for (const bad of ['24ABCDE1234F1Z5', '24ABCDE1234F1Z', '99ABCDE1234F1Z6', '000000000000000', 'ABCDEFGHIJKLMNO']) { await type('GST number', bad); ok(`GST ${bad} refused`, await grey('Add supplier')); }
-  await type('GST number', '24abcde1234f1z6'); ok('small letters are accepted', (await valueOf('GST number')) === '24ABCDE1234F1Z6' && !(await grey('Add supplier')));
-  await type('Mobile number', '1111111111'); await tap('Add supplier'); await sleep(500);
+  await type('GST number', '24abcde1234f1z6'); await field('City').click(); await sleep(100); ok('small letters are accepted, and shown as capitals after leaving the box', (await valueOf('GST number')) === '24ABCDE1234F1Z6' && !(await grey('Add supplier')));
+  await type('Mobile number', '1111111111'); ok('says why the button is grey', await grey('Add supplier') && await sees('starts with 6, 7, 8 or 9'));
   ok('impossible mobile refused', (await book()).people.length === 0);
   await type('Mobile number', person['Mobile number']);
   await type('Company name', 'x'.repeat(300)); ok('long name is cut at 100', (await valueOf('Company name')).length <= 100);
   await type('Company name', person['Company name']);
   await fits('add person'); await twice('Add supplier');
   ok('two quick taps add one supplier', (await book()).people.length === 1, String((await book()).people.length));
-  await tap('Add a person'); await fill({ ...person, 'Company name': 'Copy' }); await tap('Add supplier'); await sleep(500);
-  ok('same mobile twice refused', (await book()).people.length === 1 && !(await gone('Add supplier', 200)));
+  await tap('Add a person'); await fill({ ...person, 'Mobile number': '9812345699', 'Company name': 'Copy' });
+  ok('same GST number: says who has it and offers no second record', await grey('Add supplier') && await sees('Shree Supplier already has this GST number'));
+  await type('GST number', '29AAGCB7383J1Z4'); ok('correcting it clears the message and frees the button', !(await words()).includes('already has this GST number') && !(await grey('Add supplier')));
   await close();
   await tap('Add a person'); await p.getByText('Buyer', { exact: true }).last().click();
   await fill({ 'Mobile number': '9812345679', 'GST number': '27AABCB5512K1ZS', 'Company name': '<b>Mumbai</b> & "Sons" \u0a88\u0ab8\u0aac\u0a97\u0acb\u0ab2 \ud83c\udf3e', 'Contact person': "D'Souza", City: 'Mumbai' });
@@ -139,13 +140,47 @@ await part('add supplier and buyer', async () => {
   ok('odd letters shown as typed', await sees('<b>Mumbai</b> & "Sons"'));
   await tap('Add a person'); await p.getByText('Buyer', { exact: true }).last().click();
   await fill({ 'Mobile number': '9812345680', 'GST number': '24AABCT3518Q1ZW', 'Company name': 'T', 'Contact person': 'T', City: 'T' });
-  const g = !(await grey('Add buyer')); if (!g) await type('GST number', '27AABCB5512K1ZS'); await tap('Add buyer'); await sleep(600); await close();
+  await close();
   await restart(); await tab('People'); ok('people are there after a restart', await sees('Shree Supplier'));
   await row('Shree Supplier'); ok('details open', await sees('24ABCDE1234F1Z6')); await fits('person'); await close();
   people = await keep();
 });
 
 const buyerName = 'Mumbai';
+await part('one company as supplier and buyer', async () => {
+  await phone(empty); await tab('People'); await tap('Add a person'); await choose('Both');
+  await fill({ 'Mobile number': '+91 98123 45678', 'GST number': '24 abcde 1234 f1z6', 'Company name': 'Both Ways', 'Contact person': 'Raj', City: 'Unjha' });
+  ok('a pasted number with +91 and spaces is understood', (await valueOf('Mobile number')) === '9812345678'); await fits('add both'); await tap('Add supplier and buyer'); await sleep(700);
+  ok('saved as both, GST number cleaned', (await book()).people[0].role === 'both' && (await book()).people[0].gstin === '24ABCDE1234F1Z6');
+  await tap('Add a person'); await fill({ 'Mobile number': '9812345678', 'GST number': '29AAGCB7383J1Z4', 'Company name': 'Second Firm', 'Contact person': 'Raj', City: 'Unjha' });
+  ok('same mobile, other GST number: allowed and explained', await sees('Also used by Both Ways')); await tap('Add supplier'); await sleep(700); ok('two firms on one mobile', (await book()).people.length === 2);
+  await tap('Add a person'); await choose('Buyer'); await fill({ 'Mobile number': '9812345678', 'GST number': '29AAGCB7383J1Z4' });
+  ok('offers to make the supplier both', await sees('Second Firm already has this GST number, as a supplier')); await fits('same company again'); if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/again.png' }); await tap('Make them both'); await sleep(700); ok('now both, still one record', (await book()).people.length === 2 && (await book()).people[1].role === 'both');
+  await row('Second Firm'); await fits('person who is both'); await tap('They only sell'); await sleep(700); ok('and back while unused', (await book()).people[1].role === 'supplier');
+  await row('Second Firm'); await tap('They also buy'); await sleep(700);
+  const lot = async (who, price) => { await tab('Home'); await tap('Add supply'); await tap(who); await tap('98%'); await type('Asking price', price); await tap('Add supply'); await sleep(700); };
+  const want = async (who) => { await tab('Home'); await tap('Add demand'); await tap(who); await tap('98%'); await tap('Add demand'); await sleep(700); };
+  await lot('Both Ways', '500'); await want('Both Ways');
+  await tab('Demand'); await row('Both Ways'); await tap('Find supply'); ok("a company's own lot is not offered to it", await sees('No other open lot')); await close();
+  await lot('Second Firm', '490'); await want('Second Firm');
+  // Each sells to the other, in two deals each way, all open at once.
+  const deal = async (buyer, seller, tons) => {
+    await tab('Demand'); await row(buyer); await tap('Find supply'); await sleep(400); await p.getByText(seller).last().click(); await sleep(200); await choose('Tons').catch(() => {}); await type('Quantity', String(tons)); await p.getByRole('button', { name: /^Match / }).last().click(); await sleep(800);
+    await p.getByText(/8% husk|Husk 98%|husk/i).first().click(); await sleep(400); await tap("Buyer doesn't need a sample"); await sleep(500); await tap('Price agreed by phone? Book it'); await type('You sell at', '510'); await p.getByRole('button', { name: /^Book / }).last().click(); await sleep(900); await close();
+  };
+  for (const [b, s] of [['Both Ways', 'Second Firm'], ['Both Ways', 'Second Firm'], ['Second Firm', 'Both Ways'], ['Second Firm', 'Both Ways']]) await deal(b, s, 4);
+  const booked = (await deals()).filter((m) => m.status === 'booked');
+  ok('four deals running, two each way, same two lots', booked.length === 4 && new Set(booked.map((m) => m.offerId)).size === 2 && (await lots()).every((l) => l.bookedKg === 8000), JSON.stringify(booked.map((m) => [m.offerId, m.inquiryId, m.quantityKg])));
+  await tab('People'); for (const f of ['Suppliers', 'Buyers']) { await choose(f); ok(`both are under ${f}`, await sees('Both Ways') && await sees('Second Firm')); }
+  await row('Both Ways'); ok('both accounts and the difference', await sees('What they sold') && await sees('What they bought') && await sees('Both together, they owe you')); await fits('two accounts'); if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/accounts.png' }); ok('a used side stays', !(await button('They only sell').count()) && !(await button('They only buy').count()));
+  await close(); await restart(); await tab('People'); ok('kept after a restart', (await sees('Supplier and buyer')) && (await book()).people.every((x) => x.role === 'both'));
+});
+
+await part('a message goes away once corrected', async () => {
+  await phone(people); await tab('Home'); await tap('Add supply'); await tap('Shree Supplier'); await tap('98%'); await type('Asking price', '500'); await type('Quantity', '99999'); await tap('Add supply'); await sleep(500);
+  ok('refused with a reason', await sees('Enter a quantity between')); await type('Quantity', '1'); ok('gone after the correction', !(await words()).includes('Enter a quantity between')); await tap('Add supply'); await sleep(700); ok('and it saves', (await lots()).length === 1);
+});
+
 await part('add supply', async () => {
   await phone(people); await tap('Add supply');
   ok('grey at first and says why', await grey('Add supply') && await sees('Still needed: supplier, purity, asking price'));

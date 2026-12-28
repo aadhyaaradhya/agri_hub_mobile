@@ -16,6 +16,7 @@ type Session = Data & {
   act(work: () => Promise<unknown>, done: string): Promise<void>;
   notify(message: string): void;
   signOut(): Promise<void>;
+  useCompany(id: string): Promise<void>;
   deleteAccount(): Promise<void>;
 };
 
@@ -24,6 +25,7 @@ export const useSession = () => useContext(Context)!;
 
 export const isBroker = (me: Me | null) => !!me?.roles.includes('broker');
 export const isAdmin = (me: Me | null) => !!me?.roles.includes('superadmin');
+export const isBuyer = (me: Me | null) => !!me?.roles.includes('buyer');
 export const isSupplier = (me: Me | null) => !!me?.roles.includes('supplier');
 
 export function SessionProvider({ children }: { children: ReactNode }) {
@@ -59,10 +61,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const [market, offers, inquiries, people, matches, tried, samples, sales, money, chat, rates, desk] = await Promise.all([
         api.market(),
         broker || isSupplier(fresh) ? api.offers() : [],
-        broker || !isSupplier(fresh) ? api.inquiries() : [],
+        broker || isBuyer(fresh) ? api.inquiries() : [],
         broker ? api.people() : [],
         broker ? api.brokerMatches() : [],
-        !broker && !isSupplier(fresh) ? api.buyerMatches() : [],
+        !broker && isBuyer(fresh) ? api.buyerMatches() : [],
         broker || isSupplier(fresh) ? api.samples() : [],
         isSupplier(fresh) ? api.sales() : [],
         broker ? api.money() : null,
@@ -94,6 +96,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       notify(done);
     },
     async deleteAccount() { await api.deleteAccount(); clear(); notify('Your account is deleted'); },
+    async useCompany(id) { const next = await api.useCompany(id); setData(empty); setLoaded(false); setMe(next); await refresh(); },
     async signOut() { await api.signOut(); clear(); },
   }), [data, me, starting, loaded, toast, refresh, notify, clear]);
 

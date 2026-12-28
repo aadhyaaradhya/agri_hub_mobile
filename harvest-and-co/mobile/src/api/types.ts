@@ -1,5 +1,7 @@
 /** A partner always comes with 'broker' too: they work as the owner's business. */
 export type Role = 'superadmin' | 'partner' | 'broker' | 'supplier' | 'buyer';
+/** What a company is to its broker. One company, known by its GST number, can be both. */
+export type PartyRole = 'supplier' | 'buyer' | 'both';
 export type Status = 'new' | 'pending' | 'approved' | 'rejected' | 'blocked';
 
 export type Me = {
@@ -20,11 +22,13 @@ export type Me = {
   language: Language | null;
   dailyRate: boolean;
   rejectReason: string | null;
+  /** Companies that share this mobile number, when there are more than one. */
+  companies?: { id: string; company: string; current: boolean }[];
 };
 
 export type Person = {
   id: string;
-  role: Role;
+  role: Role | 'both';
   status: Status;
   name: string;
   company: string;
@@ -198,9 +202,12 @@ export interface Api {
   signOut(): Promise<void>;
   deleteAccount(): Promise<void>;
   me(): Promise<Me>;
-  register(body: CompanyDetails & Contact & { role: Role; brokerCode: string }): Promise<Me>;
+  /** For a mobile number with several companies: which one to work as from now on. */
+  useCompany(id: string): Promise<Me>;
+  register(body: CompanyDetails & Contact & { role: PartyRole | 'broker'; brokerCode: string }): Promise<Me>;
   people(): Promise<Person[]>;
-  addPerson(body: CompanyDetails & Contact & { role: Role; phone: string }): Promise<Person>;
+  addPerson(body: CompanyDetails & Contact & { role: PartyRole; phone: string }): Promise<Person>;
+  setPersonRole(id: string, role: PartyRole): Promise<void>;
   decide(id: string, approve: boolean, reason?: string): Promise<void>;
   offers(): Promise<Offer[]>;
   addOffer(body: { supplierId?: string; grade: Grade; quantityKg: number; askingPricePerKg: number; note: string }): Promise<void>;

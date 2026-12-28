@@ -50,6 +50,8 @@ public class PostgresStorage : IStorage
           create index matches_offer on matches ((data->>'OfferId'));
           """,
         Create(Tables[10..12]),
+        // One person can run several companies, so only the GST number is unique.
+        "drop index users_phone; create index users_phone on users ((data->>'Phone'));",
     ];
 
     readonly NpgsqlDataSource _source;
