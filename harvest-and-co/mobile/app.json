@@ -1,7 +1,8 @@
 {
   "expo": {
     "name": "Harvest & Co.",
-    "slug": "isabgol-broker",
+    "slug": "harvest-and-co",
+    "owner": "harvest-and-co",
     "version": "1.4.0",
     "runtimeVersion": "1",
     "orientation": "portrait",

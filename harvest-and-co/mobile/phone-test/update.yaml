@@ -1,0 +1,20 @@
+# The new code arrives by itself, and what was entered is still there.
+appId: com.isabgolbroker.app
+---
+- launchApp: { stopApp: true, clearState: false }
+- extendedWaitUntil: { visible: "Good .*, Test", timeout: 90000 }
+- extendedWaitUntil: { visible: "A new version is ready", timeout: 120000 }
+- tapOn: "Open it"
+- extendedWaitUntil: { notVisible: "A new version is ready", timeout: 60000 }
+- extendedWaitUntil: { visible: "Good .*, Test", timeout: 60000 }
+- tapOn: "Your account"
+- scrollUntilVisible: { element: "App version" }
+- assertVisible: ${VERSION}
+- tapOn: "Close"
+- tapOn: "Parties(, .*)?"
+- assertVisible: "Real Supplier.*"
+- launchApp: { stopApp: true, clearState: false }
+- extendedWaitUntil: { visible: "Good .*, Test", timeout: 90000 }
+- tapOn: "Your account"
+- scrollUntilVisible: { element: "App version" }
+- assertVisible: ${VERSION}
