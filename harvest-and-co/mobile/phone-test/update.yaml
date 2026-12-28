@@ -10,7 +10,7 @@ appId: com.isabgolbroker.app
 - tapOn: "Your account"
 - scrollUntilVisible: { element: "App version" }
 - assertVisible: ${VERSION}
-- tapOn: "Close"
+- back
 - tapOn: "Parties(, .*)?"
 - assertVisible: "Real Supplier.*"
 - launchApp: { stopApp: true, clearState: false }

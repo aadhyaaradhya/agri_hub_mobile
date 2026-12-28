@@ -15,7 +15,7 @@ appId: com.isabgolbroker.app
 - extendedWaitUntil: { visible: "Renamed Buyer.*", timeout: 20000 }
 - tapOn: "Renamed Buyer.*"
 - assertVisible: "Real Buyer, .*"
-- tapOn: "Close"
+- back
 - tapOn: "Second Firm.*"
 - scrollUntilVisible: { element: "Delete this party" }
 - tapOn: "Delete this party"

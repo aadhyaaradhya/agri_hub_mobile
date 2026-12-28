@@ -3,7 +3,7 @@
     "name": "Harvest & Co.",
     "slug": "harvest-and-co",
     "owner": "harvest-and-co",
-    "version": "1.4.0",
+    "version": "1.4.1",
     "runtimeVersion": "1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
