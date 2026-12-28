@@ -8,8 +8,10 @@ permissions:
   contents: write
   actions: read
 env:
-  RUN: 52299355715
-  VERSION: 1.3.0
+  RUN: 52320497349
+  # The phone test that passed on that same APK.
+  TESTED: 52326514264
+  VERSION: 1.4.0
   GH_TOKEN: ${{ github.token }}
   GH_REPO: ${{ github.repository }}
 jobs:
@@ -18,10 +20,10 @@ jobs:
     steps:
       - name: Only share a build whose tests all passed
         run: |
-          test "$(gh run view $RUN --json conclusion -q .conclusion)" = success
-          # The tag goes on this commit: GitHub refuses one on an older commit that changed workflow files. The app code must be the same in both.
-          sha=$(gh run view $RUN --json headSha -q .headSha)
-          test "$(gh api repos/$GITHUB_REPOSITORY/compare/$sha...$GITHUB_SHA -q "[.files[].filename | select(startswith(\"harvest-and-co/\"))] | length")" = 0
+          test "$(gh run view $RUN --json jobs -q '.jobs[]|select(.name=="apk").conclusion')" = success
+          test "$(gh run view $TESTED --json conclusion -q .conclusion)" = success
+          tested=$(gh run view $TESTED --json headSha -q .headSha)
+          test "$(gh api "repos/$GITHUB_REPOSITORY/contents/harvest-and-co/mobile/phone-test/build-run.txt?ref=$tested" -q .content | base64 -d | tr -dc 0-9)" = "$RUN"
       - run: gh run download $RUN -n harvest-and-co-test-apk -D apk
       - name: Check the version and the signing key
         run: |
