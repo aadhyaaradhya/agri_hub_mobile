@@ -36,11 +36,11 @@ export const rupees = (value: number) => {
 
 /**
  * GST on the goods, as a starting point when booking. Seed has been exempt since 1 November 2026
- * (Notification 03/2026, entry 87A). Khakha has no ruling of its own that we know of, so ask a CA.
+ * (Notification 03/2026, entry 87A). Khakha and chit have no ruling of its own that we know of, so ask a CA.
  */
-export const usualGst: Record<Product, number> = { husk: 5, powder: 5, khakha: 5, seed: 0 };
+export const usualGst: Record<Product, number> = { husk: 5, powder: 5, khakha: 5, chit: 5, seed: 0 };
 
-export const productName: Record<Product, string> = { husk: 'Husk', powder: 'Powder', seed: 'Seed', khakha: 'Khakha' };
+export const productName: Record<Product, string> = { husk: 'Husk', powder: 'Powder', seed: 'Seed', khakha: 'Khakha', chit: 'Chit' };
 
 /** "Husk 98%", "Powder 95%, 60 mesh". For an inquiry: "Husk 98% or better". */
 export function gradeText({ product, purity, mesh }: { product: Product; purity: number | null; mesh?: number | null }, wanted = false) {

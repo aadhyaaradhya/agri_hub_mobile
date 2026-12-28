@@ -63,7 +63,7 @@ function Party({ tint, name }: { tint: string; name: string }) {
 
 /** Stays open while the match moves along, so several steps can be done in one go. */
 export function MatchSheet({ match: opened }: { match: BrokerMatch }) {
-  const { matches, offers } = useSession();
+  const { matches, offers, inquiries } = useSession();
   const { busy, error, run } = useAction();
   const match = matches.find((m) => m.id === opened.id) ?? opened;
   const [courier, setCourier] = useState('');
@@ -72,6 +72,7 @@ export function MatchSheet({ match: opened }: { match: BrokerMatch }) {
   const [cancelling, setCancelling] = useState(false);
   const { sample } = match;
   const offer = offers.find((o) => o.id === match.offerId);
+  const wish = inquiries.find((i) => i.id === match.inquiryId);
   const left = offer ? offer.quantityKg - offer.bookedKg : 0;
   const at = stepOf(match);
   const moved = !!match.deal && (!!match.deal.dispatchedOn || match.deal.payments.length > 0);
@@ -86,6 +87,8 @@ export function MatchSheet({ match: opened }: { match: BrokerMatch }) {
         <Fact label="Buyer" value={match.buyerCompany} />
         <Fact label="Lot" value={gradeText(match.grade)} />
         <Fact label="Asked for" value={gradeText(match.wantedGrade, true)} />
+        {wish?.note ? <Fact label="Buyer's details" value={wish.note} /> : null}
+        {offer?.note ? <Fact label="Supplier's details" value={offer.note} /> : null}
         {match.status !== 'booked' && <Fact label="Supplier's price" value={`${rupees(match.pricePerKg)} per kg`} />}
         {match.quote ? <Fact label="Your quote" value={`${rupees(match.quote.pricePerKg)} per kg, ${{ sent: 'no answer yet', accepted: 'accepted', declined: 'declined', callme: 'wants a call' }[match.quote.status]}`} /> : null}
         {sample ? <Fact label="Sample code" value={sample.code!} /> : null}
@@ -191,6 +194,7 @@ export function FindSupply({ inquiry, done }: { inquiry: Inquiry; done: () => vo
               <View style={{ flex: 1, minWidth: 0 }}>
                 <T size={18} weight="semibold" numberOfLines={1}>{c.offer.supplierCompany}</T>
                 <T size={16} tone={color.inkSoft}>{gradeText(c.offer.grade)}, {quantityText(c.leftKg)} free</T>
+                {c.offer.note ? <T size={15} tone={color.inkSoft}>{c.offer.note}</T> : null}
                 {!c.fits && <T size={15} weight="medium" tone={color.danger}>{c.reason}</T>}
               </View>
               <T size={18} weight="bold">{rupees(c.offer.negotiatedPricePerKg ?? c.offer.askingPricePerKg)}</T>

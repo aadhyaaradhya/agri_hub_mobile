@@ -55,9 +55,9 @@ async function picture(api: Api, side: 0 | 1) {
   const n = (x: number) => Math.round(x * 100) / 100;
   const [people, offers, wishes, matches, money, market] = await Promise.all([api.people(), api.offers(), api.inquiries(), api.brokerMatches(), api.money(), api.market()]);
   return {
-    people: people.map((p) => [p.role, p.status, p.name, p.company, p.city, p.gstin, p.phone]).sort(),
-    offers: offers.map((o) => [nr('lots', o.id), o.grade, o.quantityKg, o.bookedKg, o.askingPricePerKg, o.negotiatedPricePerKg ?? null, o.note, o.open]).sort((a, b) => Number(a[0]) - Number(b[0])),
-    wishes: wishes.map((i) => [nr('wishes', i.id), i.grade, i.quantityKg, i.bookedKg, i.note, i.open]).sort((a, b) => Number(a[0]) - Number(b[0])),
+    people: people.map((p) => [p.role, p.status, p.name, p.company, p.city, p.gstin, p.phone, p.earlier ?? []]).sort(),
+    offers: offers.map((o) => [nr('lots', o.id), o.grade, o.quantityKg, o.bookedKg, o.askingPricePerKg, o.negotiatedPricePerKg ?? null, o.note, o.open, o.supplierCompany, o.supplierCity]).sort((a, b) => Number(a[0]) - Number(b[0])),
+    wishes: wishes.map((i) => [nr('wishes', i.id), i.grade, i.quantityKg, i.bookedKg, i.note, i.open, i.buyerCompany, i.buyerCity]).sort((a, b) => Number(a[0]) - Number(b[0])),
     matches: matches.map((m) => ({
       nr: nr('matches', m.id), lot: nr('lots', m.offerId), wish: nr('wishes', m.inquiryId), kg: m.quantityKg, status: m.status, courier: m.courier, feedback: m.feedback, price: n(m.pricePerKg), sent: m.sampleSent, sample: m.sample?.status ?? null,
       quote: m.quote && [m.quote.quantityKg, m.quote.pricePerKg, m.quote.brokeragePerKg, n(m.quote.total), m.quote.status],
@@ -83,7 +83,7 @@ for (let round = 0; round < rounds; round++) {
   const local = demoApi();
   await startBook({ name: 'Tester', company, phone: me });
 
-  const grade = (): Grade => often(() => { const product = pick(['husk', 'husk', 'powder', 'seed', 'khakha'] as const); return { product, purity: product === 'husk' || product === 'powder' ? pick([98, 95, 85, 99.5]) : pick([null, 90]), mesh: product === 'powder' ? pick([null, 40, 60]) : null }; },
+  const grade = (): Grade => often(() => { const product = pick(['husk', 'husk', 'powder', 'seed', 'khakha', 'chit'] as const); return { product, purity: product === 'husk' || product === 'powder' ? pick([98, 95, 85, 99.5]) : pick([null, 90]), mesh: product === 'powder' ? pick([null, 40, 60]) : null }; },
     [{ product: 'husk', purity: null, mesh: null }, { product: 'husk', purity: 101, mesh: null }, { product: 'husk', purity: 0, mesh: null }, { product: 'husk', purity: 98.55, mesh: null }, { product: 'seed', purity: null, mesh: 40 }, { product: 'powder', purity: 95, mesh: 5 }, { product: 'gold' as never, purity: 98, mesh: null }]);
   const kg = () => often(() => pick([1, 250, 1_000, 5_000, 10_000, 12_345, 30_000]), [0, -5, 10_000_001]);
   const price = () => often(() => pick([505, 498.35, 511.25, 0.01, 100_000, 142.5, 333.33]), [0, -1, 100_000.01, 5.555]);
@@ -91,7 +91,7 @@ for (let round = 0; round < rounds; round++) {
   const id = (where: keyof typeof known): Pair => (known[where].length && random() < 0.95 ? pick(known[where]) : ['nope', '00000000-0000-0000-0000-000000000000']);
 
   for (let move = 0; move < moves; move++) {
-    const kind = pick(['person', 'role', 'lot', 'lot', 'wish', 'wish', 'match', 'match', 'match', 'ask', 'got', 'send', 'skip', 'skip', 'verdict', 'quote', 'book', 'book', 'book', 'dispatch', 'dispatch', 'deliver', 'deliver', 'pay', 'pay', 'pay', 'pay', 'unpay', 'cancel', 'price', 'closeLot', 'closeWish', 'brokerage']);
+    const kind = pick(['person', 'role', 'edit', 'edit', 'remove', 'editLot', 'editLot', 'editWish', 'editWish', 'lot', 'lot', 'wish', 'wish', 'match', 'match', 'match', 'ask', 'got', 'send', 'skip', 'skip', 'verdict', 'quote', 'book', 'book', 'book', 'dispatch', 'dispatch', 'deliver', 'deliver', 'pay', 'pay', 'pay', 'pay', 'unpay', 'cancel', 'price', 'closeLot', 'closeWish', 'brokerage']);
     let ok = false; let m = id('matches');
     // Usually a match on which this move makes sense.
     const fits: Record<string, (x: BrokerMatch) => boolean> = {
@@ -104,10 +104,16 @@ for (let round = 0; round < rounds; round++) {
       const b = { role: move < 4 ? (move % 2 ? 'buyer' as const : 'supplier' as const) : pick(['supplier', 'buyer', 'both', 'both', 'broker' as never, 'superadmin' as never] as const), name: move < 4 ? 'Raj' : often(() => ' Raj ', ['', '   ', 'x'.repeat(101)]), company: move < 4 ? `Co ${move}` : often(() => `Co ${move}`, ['', '  ']), city: move < 4 ? 'Unjha' : often(() => 'Unjha', ['']),
         phone: move < 4 ? phone() : often(() => (random() < 0.3 ? used!.phone : phone()), ['1234567890', '98765', '', me, used?.phone ?? '']), gstin: move < 4 ? gst() : often(gst, ['', '24ABCDE1234F1Z5', used?.gstin ?? '']), whatsApp: false, language: 'en' as const, dailyRate: false };
       ok = await both('person', (a) => a.addPerson(b), local, server, b);
+    } else if (kind === 'edit') { const s = id(pick(['suppliers', 'buyers'] as const)), all = await local.people(), now = all.find((p) => p.id === s[0]);
+      const b = { name: often(() => 'New Contact', ['', 'x'.repeat(101)]), company: often(() => (random() < 0.5 ? now?.company ?? 'X' : ` Renamed ${move} `), ['  ']), city: 'Sidhpur', phone: often(() => (random() < 0.5 ? now?.phone ?? phone() : phone()), ['12345', all[0]?.phone ?? '']), gstin: often(() => (random() < 0.6 ? now?.gstin ?? gst() : gst()), ['', all[0]?.gstin ?? '']), whatsApp: random() < 0.5, language: 'gu' as const, dailyRate: false };
+      ok = await both(kind, (a, i) => a.updatePerson(s[i], b), local, server, b);
+    } else if (kind === 'remove') { const s = id(pick(['suppliers', 'buyers'] as const)); if (random() < 0.4) ok = await both(kind, (a, i) => a.removePerson(s[i]), local, server, s);
+    } else if (kind === 'editLot') { const l = id('lots'), now = (await local.offers()).find((x) => x.id === l[0]), b = { grade: random() < 0.6 && now ? now.grade : grade(), quantityKg: random() < 0.3 && now ? Math.max(1, now.bookedKg - pick([0, 1])) : kg(), askingPricePerKg: price(), note: text(500) }; ok = await both(kind, (a, i) => a.updateOffer(l[i], b), local, server, b);
+    } else if (kind === 'editWish') { const l = id('wishes'), now = (await local.inquiries()).find((x) => x.id === l[0]), b = { grade: random() < 0.6 && now ? now.grade : grade(), quantityKg: random() < 0.3 && now ? Math.max(1, now.bookedKg - pick([0, 1])) : kg(), note: text(500) }; ok = await both(kind, (a, i) => a.updateInquiry(l[i], b), local, server, b);
     } else if (kind === 'role') { const s = id(pick(['suppliers', 'buyers'] as const)), r = pick(['supplier', 'buyer', 'both', 'both', 'broker' as never]);
       ok = await both(kind, (a, i) => a.setPersonRole(s[i], r), local, server, r);
-    } else if (kind === 'lot') { const s = id('suppliers'), b = { grade: grade(), quantityKg: kg(), askingPricePerKg: price(), note: text(200) }; ok = await both(kind, (a, i) => a.addOffer({ ...b, supplierId: s[i] }), local, server, b);
-    } else if (kind === 'wish') { const s = id('buyers'), b = { grade: grade(), quantityKg: kg(), note: text(200) }; ok = await both(kind, (a, i) => a.addInquiry({ ...b, buyerId: s[i] }), local, server, b);
+    } else if (kind === 'lot') { const s = id('suppliers'), b = { grade: grade(), quantityKg: kg(), askingPricePerKg: price(), note: text(500) }; ok = await both(kind, (a, i) => a.addOffer({ ...b, supplierId: s[i] }), local, server, b);
+    } else if (kind === 'wish') { const s = id('buyers'), b = { grade: grade(), quantityKg: kg(), note: text(500) }; ok = await both(kind, (a, i) => a.addInquiry({ ...b, buyerId: s[i] }), local, server, b);
     } else if (kind === 'match') { let l = id('lots'); const w = id('wishes'), lower = random() < 0.6; let q = kg();
       if (random() < sense) { const c = (await local.candidates(w[0]).catch(() => [])).filter((x) => x.fits); if (c.length) { const best = pick(c); l = known.lots.find((k) => k[0] === best.offer.id) ?? l; const want = (await local.inquiries()).find((x) => x.id === w[0])!; q = Math.max(1, Math.min(best.leftKg, want.quantityKg - want.bookedKg, pick([1_000, 7_000, 12_345]))); } } ok = await both(kind, (a, i) => a.addMatch({ offerId: l[i], inquiryId: w[i], quantityKg: q, acceptLowerGrade: lower }), local, server, { q, lower });
     } else if (kind === 'ask') { const l = id('lots'); ok = await both(kind, (a, i) => a.askForSample(l[i]), local, server, l);

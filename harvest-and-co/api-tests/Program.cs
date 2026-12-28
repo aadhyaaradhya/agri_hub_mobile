@@ -500,6 +500,49 @@ try
         Check("adding a company with the owner's number doesn't change the owner's login", ownNumber.Ok && (await owner.Get("/admin")).Ok && (await owner.Get("/me")).Json.GetProperty("company").GetString() != "Owner's Mill");
     }
 
+    Section("Correcting what was entered");
+    {
+        var trader = await Login("9000000301"); await Register(trader, "broker", ""); await ApproveAll(owner);
+        string IdOf(Reply r) => r.Json.GetProperty("id").GetString()!;
+        object Details(string company, string gstin, string number, string name = "Raj") => new { role = "both", phone = number, name, company, city = "Unjha", gstin, whatsApp = false, language = "en", dailyRate = false };
+        string oldGst = NextGstin(), newGst = NextGstin(), takenGst = NextGstin();
+        var firm = await trader.Post("/people", Details("Old Name", oldGst, "9000000302"));
+        var second = await trader.Post("/people", Details("Second", takenGst, "9000000303"));
+        var goods = await trader.Post("/offers", new { supplierId = IdOf(firm), grade = Husk98, quantityKg = 1000, askingPricePerKg = 531 });
+        var wish = await trader.Post("/inquiries", new { buyerId = IdOf(second), grade = Husk98, quantityKg = 1000, note = "Only the light colour" });
+        Check("an instruction is kept", wish.Json.GetProperty("note").GetString() == "Only the light colour");
+        var edited = await trader.Put($"/people/{IdOf(firm)}", Details("Old Naame", oldGst, "9000000304", "New Contact"));
+        Check("a mistake, contact and number can be corrected", edited.Ok && edited.Json.GetProperty("phone").GetString() == "9000000304" && edited.Json.GetProperty("name").GetString() == "New Contact");
+        Check("without deals nothing old is kept", edited.Json.GetProperty("earlier").GetArrayLength() == 0);
+        Check("the old number no longer opens the company", (await (await Login("9000000302")).Get("/me")).Json.GetProperty("status").GetString() == "new");
+        Check("the new number does", (await (await Login("9000000304")).Get("/me")).Json.GetProperty("company").GetString() == "Old Naame");
+        Check("another party's GST number is refused", !(await trader.Put($"/people/{IdOf(firm)}", Details("Old Name", takenGst, "9000000304"))).Ok);
+        Check("a wrong GST number is refused", !(await trader.Put($"/people/{IdOf(firm)}", Details("Old Name", "24ABCDE1234F1Z5", "9000000304"))).Ok);
+        Check("another broker can't edit or delete them", (await owner.Put($"/people/{IdOf(firm)}", Details("Stolen", newGst, "9000000304"))).Status == HttpStatusCode.NotFound && (await owner.Delete($"/people/{IdOf(second)}")).Status == HttpStatusCode.NotFound);
+        Check("they can't edit themselves into someone else's book", !(await (await Login("9000000304")).Put($"/people/{IdOf(second)}", Details("X", newGst, "9000000304"))).Ok);
+
+        object LotOf(int kg, double price, object? grade = null) => new { grade = grade ?? Husk98, quantityKg = kg, askingPricePerKg = price, note = "Light colour" };
+        Check("a lot can be corrected", (await trader.Put($"/offers/{IdOf(goods)}", LotOf(2000, 540.5, new { product = "chit" }))).Ok);
+        await trader.Put($"/offers/{IdOf(goods)}", LotOf(2000, 540.5));
+        var pair = await trader.Post("/matches", new { offerId = IdOf(goods), inquiryId = IdOf(wish), quantityKg = 600, acceptLowerGrade = false });
+        Check("the type is fixed once matched", !(await trader.Put($"/offers/{IdOf(goods)}", LotOf(2000, 540.5, new { product = "seed" }))).Ok && !(await trader.Put($"/inquiries/{IdOf(wish)}", new { grade = new { product = "seed" }, quantityKg = 1000 })).Ok);
+        await trader.Post($"/matches/{IdOf(pair)}/skip-sample", new { });
+        var onDelivery = new { kind = "delivery", days = 0 };
+        await trader.Post($"/matches/{IdOf(pair)}/book", new { mode = "trader", quantityKg = 600, buyPricePerKg = 500, sellPricePerKg = 510, buyerBrokeragePerKg = 0, supplierBrokeragePerKg = 0, gstPercent = 5, brokerageGstPercent = 0, buyerTerms = onDelivery, supplierTerms = onDelivery });
+        Check("never below what is booked", !(await trader.Put($"/offers/{IdOf(goods)}", LotOf(599, 540))).Ok && !(await trader.Put($"/inquiries/{IdOf(wish)}", new { grade = Husk98, quantityKg = 599 })).Ok);
+        Check("down to what is booked is fine", (await trader.Put($"/offers/{IdOf(goods)}", LotOf(600, 999))).Ok);
+        Check("the booked deal keeps its price", (await trader.Get("/matches")).Json[0].GetProperty("deal").GetProperty("buyPricePerKg").GetDecimal() == 500);
+        var changed = await trader.Put($"/people/{IdOf(firm)}", Details("New Certificate Name", newGst, "9000000304"));
+        Check("after a deal, the old name and GST number stay on record", changed.Json.GetProperty("earlier")[0].GetProperty("company").GetString() == "Old Naame" && changed.Json.GetProperty("earlier")[0].GetProperty("gstin").GetString() == oldGst);
+        Check("and the deal shows the new name", (await trader.Get("/matches")).Json[0].GetProperty("supplierCompany").GetString() == "New Certificate Name");
+        Check("a party with entries can't be deleted", (await trader.Delete($"/people/{IdOf(firm)}")).Status == HttpStatusCode.Conflict);
+        var unused = await trader.Post("/people", Details("Unused", NextGstin(), "9000000305"));
+        Check("an unused one can", (await trader.Delete($"/people/{IdOf(unused)}")).Ok && !(await trader.Get("/people")).Body.Contains("Unused"));
+        await trader.Post($"/offers/{IdOf(goods)}/close", new { });
+        Check("a closed lot can't be edited", !(await trader.Put($"/offers/{IdOf(goods)}", LotOf(700, 540))).Ok);
+        Check("details over 500 characters are refused", !(await trader.Post("/inquiries", new { buyerId = IdOf(second), grade = Husk98, quantityKg = 1, note = new string('x', 501) })).Ok);
+    }
+
     Section("Deleting an account");
     Check("not while a deal is unfinished", !(await foods.Delete("/me")).Ok && (await foods.Get("/me")).Body.Contains("approved"));
     Check("not while others depend on it", !(await owner.Delete("/me")).Ok && !(await dealer.Delete("/me")).Ok);

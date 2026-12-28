@@ -48,7 +48,11 @@ const book = async () => JSON.parse(await p.evaluate(() => localStorage.getItem(
 /** Two taps as fast as a finger can, without waiting for the screen to change. */
 const twice = async (name) => { const b = await button(name).boundingBox().then((x) => x ?? button(name).scrollIntoViewIfNeeded().then(() => button(name).boundingBox())); await button(name).scrollIntoViewIfNeeded(); const at = await button(name).boundingBox() ?? b; await p.mouse.dblclick(at.x + at.width / 2, at.y + at.height / 2, { delay: 15 }); await sleep(900); };
 const fits = async (name) => {
-  const wide = await p.evaluate(() => {
+  let wide = await tooWide();
+  if (wide.length) { await sleep(700); wide = await tooWide(); } // a sliding marker may still be on its way
+  ok(`${name} fits the screen`, wide.length === 0, wide.join(' | '));
+};
+const tooWide = () => p.evaluate(() => {
     const w = innerWidth, bad = [];
     if (document.documentElement.scrollWidth > w + 1) bad.push('page scrolls sideways');
     for (const e of document.querySelectorAll('div,input')) {
@@ -58,8 +62,6 @@ const fits = async (name) => {
     }
     return bad;
   });
-  ok(`${name} fits the screen`, wide.length === 0, wide.join(' | '));
-};
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 async function phone(saved, size = { width: 390, height: 800 }) {
@@ -200,11 +202,11 @@ await part('add supply', async () => {
   await twice('Add supply'); ok('two quick taps add one lot', (await lots()).length === 1, String((await lots()).length));
   const first = (await lots())[0]; ok('saved as typed', first.quantityKg === 10000 && first.askingPricePerKg === 500 && first.grade.purity === 98 && !first.note, JSON.stringify(first));
   // Every type, with every optional field filled.
-  for (const [kind, purity, mesh] of [['Seed', null, null], ['Seed', '99%', null], ['Khakha', null, null], ['Powder', '95%', '80'], ['Powder', '95%', null]]) {
+  for (const [kind, purity, mesh] of [['Seed', null, null], ['Seed', '99%', null], ['Khakha', null, null], ['Chit', null, null], ['Powder', '95%', '80'], ['Powder', '95%', null]]) {
     await tab('Home'); await tap('Add supply'); await tap('Shree Supplier');
     if (!(await button(kind).count())) { ok(`${kind} can be chosen`, false); await close(); continue; }
     await tap(kind); if (purity) await tap(purity); if (mesh && await button(mesh).count()) await tap(mesh);
-    await type('Asking price', '120.50'); await type('Note', "  Crop 2026, 25 kg bags <i> ' \" ; DROP TABLE  "); const n = (await lots()).length;
+    await type('Asking price', '120.50'); await type('Other details', "  Crop 2026, 25 kg bags <i> ' \" ; DROP TABLE  "); const n = (await lots()).length;
     ok(`${kind} ${purity ?? 'without purity'} ready`, !(await grey('Add supply'))); await tap('Add supply'); await sleep(700); ok(`${kind} saved`, (await lots()).length === n + 1);
   }
   ok('note trimmed', (await lots()).some((l) => l.note === "Crop 2026, 25 kg bags <i> ' \" ; DROP TABLE"));
@@ -214,7 +216,7 @@ await part('add supply', async () => {
   await close(); await row('Shree Supplier');
   await tap('Close this lot'); await sleep(600); ok('lot closed', (await lots()).filter((l) => !l.open).length === 1, JSON.stringify((await lots()).map((l) => l.open)));
   await close(); await choose('Closed').catch(() => p.getByText('Closed', { exact: true }).last().click()); await fits('closed supply');
-  await restart(); ok('all lots kept', (await lots()).length === 6);
+  await restart(); ok('all lots kept', (await lots()).length === 7);
 });
 
 await part('add demand', async () => {
@@ -225,7 +227,7 @@ await part('add demand', async () => {
   await type('Quantity', '0'); ok('grey at zero', await grey('Add demand'));
   await type('Quantity', '2.5'); await fits('add demand'); await twice('Add demand');
   ok('two quick taps add one demand', (await wishes()).length === 1); ok('25 tons', (await wishes())[0].quantityKg === 25000);
-  await tap('Add demand'); await p.getByRole('button', { name: new RegExp(buyerName) }).last().click(); await tap('Seed'); await type('Note', 'n'.repeat(500)); ok('note stops at 200', (await valueOf('Note')).length === 200); await tap('Add demand'); await sleep(700);
+  await tap('Add demand'); await p.getByRole('button', { name: new RegExp(buyerName) }).last().click(); await tap('Seed'); await type('Other details', 'n'.repeat(700)); ok('details stop at 500', (await valueOf('Other details')).length === 500); await tap('Add demand'); await sleep(700);
   ok('seed without purity, long note', (await wishes()).length === 2);
   await tab('Demand'); await fits('demand'); await row(buyerName); await fits('demand details');
   await tap('Find supply'); ok('no lot yet is said plainly', await sees('No other open lot')); await tap('Close this inquiry'); await sleep(600);
@@ -253,6 +255,33 @@ await part('match supplier to buyer', async () => {
   await close(); await tab('Demand'); await row(buyerName); await tap('Find supply'); await sleep(400);
   await p.getByText('Shree Supplier').last().click(); await sleep(200); const any = p.getByRole('button', { name: /^Match .* anyway$/ });
   ok('lower grade needs "anyway"', await any.count() === 1); if (await any.count()) { await any.click(); await sleep(700); ok('matched on purpose', (await deals()).length === 2); }
+});
+
+const shot = async (name) => { if (process.env.SHOTS) { await sleep(500); await p.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); } };
+await part('correct what was entered', async () => {
+  await phone(stocked); await tab('Parties'); await row('Shree Supplier'); await shot('party'); await tap('Edit details'); await fits('edit party'); 
+  ok('filled with what is there', (await valueOf('Company name')) === 'Shree Supplier' && (await valueOf('GST number')) === '24ABCDE1234F1Z6' && (await valueOf('Mobile number')) === '9812345678' && !(await grey('Save changes')));
+  for (const k of ['Mobile number', 'GST number', 'Company name', 'Contact person', 'City']) { const was = await valueOf(k); await type(k, ''); ok(`${k} can't be emptied`, await grey('Save changes')); await type(k, was); }
+  await type('GST number', '27AABCB5512K1ZS'); ok("another party's GST number is refused at once", await grey('Save changes') && await sees("Two parties can't share one")); await type('GST number', '24ABCDE1234F1Z6');
+  await type('Contact person', 'Mahesh'); await type('Mobile number', '9898989898'); await type('Company name', 'Shree Supplier LLP'); await shot('edit-party'); await twice('Save changes');
+  ok('saved', (await book()).people.some((x) => x.company === 'Shree Supplier LLP' && x.name === 'Mahesh' && x.phone === '9898989898' && !x.earlier));
+  await tab('Supply'); ok('the new name is on the lots', await sees('Shree Supplier LLP')); await restart();
+  await tab('Supply'); await p.getByText('Shree Supplier LLP').first().click(); await sleep(400); await tap('Edit this lot'); await shot('edit-lot'); await fits('edit lot');
+  await tap('Other'); await type('Purity', '97.5'); await choose('Tons'); await type('Quantity', '12'); await type('Asking price', '555.50'); await type('Other details', 'Light colour only\n25 kg bags'); await twice('Save changes');
+  let l = (await lots()).find((o) => o.askingPricePerKg === 555.5); ok('lot corrected', l && l.quantityKg === 12000 && l.grade.purity === 97.5 && l.note === 'Light colour only\n25 kg bags', JSON.stringify(l)); ok('still two lots', (await lots()).length === 2);
+  await close(); await p.getByText('Shree Supplier LLP').first().click(); await sleep(400); await tap('Edit this lot'); ok('a purity of its own is filled in', (await valueOf('Purity')) === '97.5'); await type('Purity', ''); ok('and compulsory', await grey('Save changes')); await type('Purity', '98'); await tap('Save changes'); await sleep(600);
+  await tab('Demand'); await row(buyerName); await tap('Edit this demand'); await fits('edit demand'); await type('Other details', 'Needs white colour, no smell'); await tap('Save changes'); await sleep(600); ok('instruction saved', (await wishes())[0].note === 'Needs white colour, no smell');
+  await close(); await row(buyerName); await tap('Find supply'); await sleep(400); ok("the lot's details show while choosing", await sees('25 kg bags')); await p.getByText('₹555.5').last().click(); await sleep(200); await tap('Match 8 tons'); await sleep(700);
+  await openDeal(); ok('both details are on the match', await sees('Needs white colour, no smell') && await sees('Light colour only')); await shot('deal-details'); await fits('match with details');
+  await tap("Buyer doesn't need a sample"); await sleep(400); await tap('Price agreed by phone? Book it'); await type('You sell at', '560'); await p.getByRole('button', { name: /^Book / }).last().click(); await sleep(800); await close();
+  await tab('Supply'); await p.getByText('Shree Supplier LLP').first().click(); await sleep(400); await tap('Edit this lot'); ok('type is fixed after a deal, and says so', await sees("can't change any more") && !(await button('Seed').count())); await choose('Tons'); await type('Quantity', '7'); ok('not below what is booked', await grey('Save changes') && await sees('8 tons is already booked')); await type('Quantity', '8'); await tap('Save changes'); await sleep(600); ok('down to what is booked', (await lots()).some((o) => o.quantityKg === 8000));
+  await close(); await tab('Parties'); await row('Shree Supplier LLP'); ok('a party in use can only be edited', !(await button('Delete this party').count()) && await sees("can't be deleted"));
+  await tap('Edit details'); await type('Company name', 'Shree Exports LLP'); await type('GST number', '29AAGCB7383J1Z4'); ok('says the old name stays on record', await sees('stay on record')); await tap('Save changes'); await sleep(700);
+  await row('Shree Exports LLP'); ok('the old name and number stay on record', await sees('Shree Supplier LLP, 24ABCDE1234F1Z6')); await shot('party-earlier'); await fits('party with an earlier name'); await close();
+  await tap('Add a party'); await fill({ 'Mobile number': '9812345600', 'GST number': '24ABCDE1234F1Z6', 'Company name': 'Wrong Entry', 'Contact person': 'X', City: 'X' }); await tap('Add supplier'); await sleep(700); const n = (await book()).people.length;
+  await row('Wrong Entry'); await tap('Delete this party'); await tap('Keep'); ok('kept', (await book()).people.length === n); await tap('Delete this party'); await twice('Delete now'); ok('one deleted, not two', (await book()).people.length === n - 1 && !(await book()).people.some((x) => x.company === 'Wrong Entry'));
+  await restart(); await tab('Deals'); await choose('Running'); ok('the deal is there under the new name', await sees('Shree Exports LLP'));
+  await tab('Home'); await tap('Add supply'); await tap('Shree Exports LLP'); await tap('Chit'); await type('Asking price', '30'); await shot('add-supply'); await field('Other details').scrollIntoViewIfNeeded(); await type('Other details', 'Brown colour, 50 kg bags'); await shot('add-supply-details'); await tap('Add supply'); await sleep(700); ok('chit needs no purity', (await lots()).some((o) => o.grade.product === 'chit' && o.grade.purity === null));
 });
 
 async function toBooking() { await tab('Demand'); await row(buyerName); await tap('Find supply'); await sleep(400); await p.getByText('Shree Supplier').first().click(); await sleep(200); await tap('Match 8 tons'); await sleep(700); }

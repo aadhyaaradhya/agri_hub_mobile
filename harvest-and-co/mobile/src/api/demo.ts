@@ -182,7 +182,7 @@ function wellFormed(s: Snapshot): boolean {
     && termsOk(d.buyerTerms) && termsOk(d.supplierTerms) && date(d.bookedOn) && [d.dispatchedOn, d.deliveredOn].every((x) => x === null || date(x)) && maybe(d.transport)
     && d.payments.every((p) => filled(p.id) && (p.side === 'buyer' || p.side === 'supplier') && amount(p.amount) && date(p.paidOn) && maybe(p.reference));
   return phones.has(s.owner.phone)
-    && s.people.every((p) => partyRoles.includes(p.role) && ['approved', 'pending', 'rejected'].includes(p.status) && [p.name, p.company, p.city, p.gstin, p.phone].every(filled) && phones.has(p.phone) && date(p.createdAt))
+    && s.people.every((p) => partyRoles.includes(p.role) && ['approved', 'pending', 'rejected'].includes(p.status) && [p.name, p.company, p.city, p.gstin, p.phone].every(filled) && phones.has(p.phone) && date(p.createdAt) && (p.earlier === undefined || p.earlier.every((e) => filled(e.company) && filled(e.gstin) && date(e.until))))
     && s.offers.every((o) => person(o.supplierId) && gradeOk(o.grade) && amount(o.quantityKg) && amount(o.askingPricePerKg) && amount(o.bookedKg) && (o.negotiatedPricePerKg === null || amount(o.negotiatedPricePerKg)) && filled(o.supplierCompany) && typeof o.open === 'boolean' && maybe(o.note) && date(o.createdAt))
     && s.inquiries.every((i) => person(i.buyerId) && gradeOk(i.grade) && amount(i.quantityKg) && amount(i.bookedKg) && filled(i.buyerCompany) && typeof i.open === 'boolean' && maybe(i.note) && date(i.createdAt))
     && s.samples.every((x) => filled(x.id) && lot(x.offerId) && ['requested', 'sent', 'received'].includes(x.status) && filled(x.code) && date(x.requestedAt))
@@ -240,10 +240,20 @@ export function demoApi(): Api {
 
 const byId = <T extends { id: string }>(list: T[], wanted: string) => list.find((x) => x.id === wanted);
 const NONE = 'Not found.';
+const sameGrade = (a: Grade, b: Grade) => a.product === b.product && a.purity === b.purity && a.mesh === b.mesh;
 const partyOk = (wanted: string | undefined, side: 'supplier' | 'buyer') => wanted === undefined || people.some((p) => p.id === wanted && can(p, side) && p.status === 'approved');
 /** Runs before the change of the same name. Taps by the invented supplier and buyer in the sample pass through the same rules. */
 const checks: { [K in keyof Api]?: (...a: Parameters<Api[K]>) => rules.Problem } = {
   addPerson: (b) => (!partyRoles.includes(b.role) ? 'Choose supplier, buyer or both.' : rules.person(b)),
+  updatePerson: (personId, b) => (byId(people, personId)?.status !== 'approved' ? NONE : rules.person(b)),
+  removePerson: (personId) => (!['approved', 'rejected'].includes(byId(people, personId)?.status ?? '') ? NONE
+    : offers.some((o) => o.supplierId === personId) || inquiries.some((i) => i.buyerId === personId) ? "They have supply or demand in your book, so they can't be deleted." : null),
+  updateOffer: (offerId, b) => { const o = byId(offers, offerId);
+    return !o?.open ? NONE : rules.stock(b) ?? (rules.validPrice(b.askingPricePerKg) ? null : 'Enter the asking price per kg.') ?? rules.keepsBooked(b.quantityKg, o.bookedKg)
+      ?? (!sameGrade(o.grade, b.grade) && (samples.some((x) => x.offerId === offerId) || matches.some((m) => m.offerId === offerId && !ended(m))) ? "This lot already has a sample or a match, so its type and purity can't change. Close it and add a new one." : null); },
+  updateInquiry: (inquiryId, b) => { const i = byId(inquiries, inquiryId);
+    return !i?.open ? NONE : rules.stock(b) ?? rules.keepsBooked(b.quantityKg, i.bookedKg)
+      ?? (!sameGrade(i.grade, b.grade) && matches.some((m) => m.inquiryId === inquiryId && !ended(m)) ? "This demand already has a match, so its type and purity can't change. Close it and add a new one." : null); },
   setPersonRole: (personId, role) => (!partyRoles.includes(role) ? 'Choose supplier, buyer or both.' : byId(people, personId)?.status !== 'approved' ? NONE
     : role === 'buyer' && offers.some((o) => o.supplierId === personId) ? 'They have supply in your book, so they stay a supplier.'
       : role === 'supplier' && inquiries.some((i) => i.buyerId === personId) ? 'They have demand in your book, so they stay a buyer.' : null),
@@ -289,9 +299,9 @@ function memoryApi(): Api {
       : { ...blank, status: 'new', roles: [], name: null, company: null, city: null, gstin: null, brokerName: null };
   };
   const wait = <T,>(value: T) => new Promise<T>((done) => setTimeout(() => done(value), 220));
-  const checkGst = (gstin: string) => {
+  const checkGst = (gstin: string, except?: string) => {
     if (!isValidGstin(gstin)) throw new Error("That GST number isn't valid. Check all 15 characters.");
-    if (people.some((p) => p.gstin === gstin)) throw new Error('This GST number is already registered.');
+    if (people.some((p) => p.gstin === gstin && p.id !== except)) throw new Error('This GST number is already registered.');
   };
 
   return {
@@ -330,7 +340,7 @@ function memoryApi(): Api {
       tell(null, 'approval_needed', () => [body.company, body.city]);
       return whoAmI();
     },
-    people: () => wait(newestFirst(people)),
+    people: () => wait(newestFirst(people).map((p) => ({ ...p, ...contacts.get(p.phone) }))),
     async addPerson(body) {
       await wait(null);
       // A mobile number may repeat: one person can run several companies.
@@ -343,6 +353,25 @@ function memoryApi(): Api {
       tell(person, 'account_added', () => [body.name, owner.name!, body.company]);
       return person;
     },
+    async updatePerson(personId, body) {
+      await wait(null);
+      checkGst(body.gstin, personId);
+      const p = byId(people, personId)!;
+      const { whatsApp, language, dailyRate, phone: number, gstin } = body;
+      const [name, company, city] = [body.name.trim(), body.company.trim(), body.city.trim()];
+      // Booked deals were made under the old name and number, so those stay on record.
+      const traded = matches.some((m) => m.status === 'booked' && (buyerOf(m.id).id === personId || supplierOf(m.id).id === personId));
+      if (traded && (company !== p.company || gstin !== p.gstin)) p.earlier = [...(p.earlier ?? []), { company: p.company, gstin: p.gstin, until: indiaDate() }];
+      const old = p.phone;
+      Object.assign(p, { name, company, city, gstin, phone: number });
+      forgetContact(old);
+      if (number !== owner.phone) contacts.set(number, { whatsApp, language, dailyRate });
+      for (const o of offers) if (o.supplierId === personId) Object.assign(o, { supplierCompany: company, supplierCity: city });
+      for (const i of inquiries) if (i.buyerId === personId) Object.assign(i, { buyerCompany: company, buyerCity: city });
+    },
+    async removePerson(personId) { const [gone] = people.splice(people.findIndex((p) => p.id === personId), 1); forgetContact(gone.phone); await wait(null); },
+    async updateOffer(offerId, { grade, quantityKg, askingPricePerKg, note }) { Object.assign(byId(offers, offerId)!, { grade, quantityKg, askingPricePerKg, note: note?.trim() || null }); await wait(null); },
+    async updateInquiry(inquiryId, { grade, quantityKg, note }) { Object.assign(byId(inquiries, inquiryId)!, { grade, quantityKg, note: note?.trim() || null }); await wait(null); },
     async setPersonRole(personId, role) { byId(people, personId)!.role = role; await wait(null); },
     async useCompany() { return wait(whoAmI()); },
     async decide(personId, approve, reason) {
@@ -361,7 +390,7 @@ function memoryApi(): Api {
     async addInquiry({ buyerId, ...body }) { const i = inquiry({ ...body, note: body.note?.trim() || null, buyerId: buyerId ?? self()!.id }); inquiries.push(i); const p = personOf(i.buyerId); tell(isBroker() ? p : null, isBroker() ? 'demand_noted' : 'new_demand', (w) => [isBroker() ? p.name : p.company, w.grade(i.grade), w.kg(i.quantityKg)]); await wait(null); },
     async closeInquiry(inquiryId) { inquiries.find((i) => i.id === inquiryId)!.open = false; endUnbooked((m) => m.inquiryId === inquiryId); await wait(null); },
     market() {
-      const order: Product[] = ['husk', 'powder', 'seed', 'khakha'];
+      const order: Product[] = ['husk', 'powder', 'seed', 'khakha', 'chit'];
       const totals = new Map<string, GradeTotal>();
       const add = (grade: Grade, side: 'supplyKg' | 'demandKg', kg: number) => {
         const key = `${grade.product} ${grade.purity}`;
@@ -467,6 +496,8 @@ function memoryApi(): Api {
 
 type Say = Parameters<typeof say>[3];
 type About = (person: Person, grade: string, quantity: string, notGiven: string) => (string | number)[];
+/** A number nobody uses any more. */
+function forgetContact(number: string) { if (number !== owner.phone && !people.some((p) => p.phone === number)) contacts.delete(number); }
 const personOf = (personId: string) => people.find((p) => p.id === personId)!;
 const codeOf = (matchId: string) => samples.find((x) => x.offerId === matchOf(matchId).offerId)!.code!;
 

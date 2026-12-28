@@ -1,7 +1,7 @@
 namespace IsabgolBroker.Api;
 
-/// <summary>Khakha is the industrial grade powder.</summary>
-public enum Product { Husk, Powder, Seed, Khakha }
+/// <summary>Khakha is the industrial grade powder. Chit is a by-product of milling, like it.</summary>
+public enum Product { Husk, Powder, Seed, Khakha, Chit }
 
 /// <summary>Purity in percent. Mesh is for powder only. Null means not stated.</summary>
 public record Grade(Product Product, decimal? Purity, int? Mesh)
@@ -15,7 +15,7 @@ public static class GradeRules
     public static string? Parse(GradeRequest? body, out Grade grade)
     {
         grade = new Grade(Product.Husk, null, null);
-        if (!Enum.GetValues<Product>().Any(p => Helpers.Text(p) == body?.Product)) return "Choose husk, powder, seed or khakha.";
+        if (!Enum.GetValues<Product>().Any(p => Helpers.Text(p) == body?.Product)) return "Choose husk, powder, seed, khakha or chit.";
         var product = Enum.GetValues<Product>().First(p => Helpers.Text(p) == body!.Product);
         if (body!.Purity is { } purity && (purity is < 1 or > 100 || decimal.Round(purity, 1) != purity)) return "Enter a purity between 1 and 100%.";
         if (body.Purity is null && product is (Product.Husk or Product.Powder)) return "Choose the purity.";

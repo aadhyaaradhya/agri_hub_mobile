@@ -165,13 +165,40 @@ signedIn.MapPost("/people/{id:guid}/decision", (Guid id, DecisionRequest body, C
     return Results.Ok(PartyOf(user));
 }));
 
+// Mistakes, a new certificate, a new contact person or number. Deals stay linked, because they point at the party itself.
+signedIn.MapPut("/people/{id:guid}", (Guid id, EditPartyRequest body, ClaimsPrincipal who, Store store) => store.Write(s =>
+{
+    if (Actor(s, who) is not { } me || !me.Is(Role.Broker)) return Forbidden();
+    if (Party(s, me, id) is not { Status: AccountStatus.Approved } user) return NotFound();
+    if (Phone(body.Phone) is not { } phone) return Problem("Enter a 10-digit Indian mobile number.");
+    if (CompanyError(s, body.Name, body.Company, body.Gstin, body.City, id) is { } error) return Problem(error);
+    var (company, gstin) = (Clean(body.Company), Gstin.Normalize(body.Gstin));
+    // Booked deals were made under the old name and number, so those stay on record.
+    if ((company != user.Company || gstin != user.Gstin) && s.Matches.Exists(m => m.Status == MatchStatus.Booked && (Matching.BuyerOf(s, m) == id || s.Offers.First(o => o.Id == m.OfferId).SupplierId == id)))
+        user.Earlier = [.. user.Earlier, new Earlier(user.Company, user.Gstin, Deals.Today())];
+    (user.Phone, user.Name, user.Company, user.Gstin, user.City) = (phone, Clean(body.Name), company, gstin, Clean(body.City));
+    (user.WhatsApp, user.DailyRate) = (body.WhatsApp, body.DailyRate);
+    if (WhatsAppText.Languages.Contains(body.Language)) user.Language = body.Language!;
+    return Results.Ok(PartyOf(user));
+}));
+
+// Only for one that was never used. Anything else would leave a hole in the accounts.
+signedIn.MapDelete("/people/{id:guid}", (Guid id, ClaimsPrincipal who, Store store) => store.Write(s =>
+{
+    if (Actor(s, who) is not { } me || !me.Is(Role.Broker)) return Forbidden();
+    if (Party(s, me, id) is not { Status: AccountStatus.Approved or AccountStatus.Rejected } user) return NotFound();
+    if (s.Offers.Exists(o => o.SupplierId == id) || s.Inquiries.Exists(i => i.BuyerId == id)) return Problem("They have supply or demand in your book, so they can't be deleted.", 409);
+    s.Messages.RemoveAll(m => m.UserId == id);
+    s.Users.Remove(user);
+    return Results.NoContent();
+}));
+
 // A supplier who starts buying, or the other way round. Taking a side away is only for one that was never used.
 signedIn.MapPut("/people/{id:guid}/role", (Guid id, PartyRoleRequest body, ClaimsPrincipal who, Store store) => store.Write(s =>
 {
     if (Actor(s, who) is not { } me || !me.Is(Role.Broker)) return Forbidden();
     if (PartyRoles(body.Role) is not { } roles) return Problem("Choose supplier, buyer or both.");
-    var user = s.Users.Find(u => u.Id == id && u.BrokerId == me.Id && (u.Is(Role.Supplier) || u.Is(Role.Buyer)) && u.Status == AccountStatus.Approved);
-    if (user is null) return NotFound();
+    if (Party(s, me, id) is not { Status: AccountStatus.Approved } user) return NotFound();
     if (!roles.Contains(Role.Supplier) && s.Offers.Exists(o => o.SupplierId == id)) return Problem("They have supply in your book, so they stay a supplier.", 409);
     if (!roles.Contains(Role.Buyer) && s.Inquiries.Exists(i => i.BuyerId == id)) return Problem("They have demand in your book, so they stay a buyer.", 409);
     user.Roles = roles;
@@ -197,7 +224,7 @@ signedIn.MapPost("/offers", (OfferRequest body, ClaimsPrincipal who, Store store
     if (QuantityError(body.QuantityKg) is { } error) return Problem(error);
     if (GradeRules.Parse(body.Grade, out var grade) is { } gradeError) return Problem(gradeError);
     if (!ValidPrice(body.AskingPricePerKg)) return Problem("Enter the asking price per kg.");
-    if (body.Note?.Length > 200) return Problem("Keep the note under 200 characters.");
+    if (body.Note?.Length > 500) return Problem("Keep the details under 500 characters.");
     var supplier = me.Is(Role.Supplier) ? me : PartyFor(s, me, body.SupplierId, Role.Supplier);
     if (supplier is null) return Problem("Choose one of your approved suppliers.");
     var offer = new Offer
@@ -208,6 +235,22 @@ signedIn.MapPost("/offers", (OfferRequest body, ClaimsPrincipal who, Store store
     s.Offers.Add(offer);
     Notify.SupplyAdded(s, offer, byBroker: me.Is(Role.Broker));
     return me.Is(Role.Broker) ? Results.Ok(ForBroker(s, offer)) : Results.Ok(ForSupplier(s, offer));
+}));
+
+// Booked deals keep their own price and quantity, so the lot can be corrected around them.
+signedIn.MapPut("/offers/{id:guid}", (Guid id, OfferRequest body, ClaimsPrincipal who, Store store) => store.Write(s =>
+{
+    if (Actor(s, who) is not { } me || !me.Is(Role.Broker)) return Forbidden();
+    if (s.Offers.Find(o => o.Id == id && o.BrokerId == me.Id && o.Open) is not { } offer) return NotFound();
+    if (QuantityError(body.QuantityKg) is { } error) return Problem(error);
+    if (GradeRules.Parse(body.Grade, out var grade) is { } gradeError) return Problem(gradeError);
+    if (!ValidPrice(body.AskingPricePerKg)) return Problem("Enter the asking price per kg.");
+    if (body.Note?.Length > 500) return Problem("Keep the details under 500 characters.");
+    if (body.QuantityKg < s.BookedKg(offer)) return Problem($"{s.BookedKg(offer):N0} kg of this lot is already booked.");
+    if (grade != offer.Grade && (s.Samples.Exists(x => x.OfferId == id) || s.Matches.Exists(m => m.OfferId == id && Matching.IsActive(m))))
+        return Problem("This lot already has a sample or a match, so its type and purity can't change. Close it and add a new one.");
+    (offer.Grade, offer.QuantityKg, offer.AskingPricePerKg, offer.Note) = (grade, body.QuantityKg, body.AskingPricePerKg, NullIfEmpty(body.Note));
+    return Results.Ok(ForBroker(s, offer));
 }));
 
 signedIn.MapPut("/offers/{id:guid}/negotiated-price", (Guid id, NegotiatedPriceRequest body, ClaimsPrincipal who, Store store) => store.Write(s =>
@@ -248,13 +291,27 @@ signedIn.MapPost("/inquiries", (InquiryRequest body, ClaimsPrincipal who, Store 
     if (me is null || !(me.Is(Role.Broker) || me.Is(Role.Buyer))) return Forbidden();
     if (QuantityError(body.QuantityKg) is { } error) return Problem(error);
     if (GradeRules.Parse(body.Grade, out var grade) is { } gradeError) return Problem(gradeError);
-    if (body.Note?.Length > 200) return Problem("Keep the note under 200 characters.");
+    if (body.Note?.Length > 500) return Problem("Keep the details under 500 characters.");
     var buyer = me.Is(Role.Buyer) ? me : PartyFor(s, me, body.BuyerId, Role.Buyer);
     if (buyer is null) return Problem("Choose one of your approved buyers.");
     var inquiry = new Inquiry { BrokerId = buyer.BrokerId!.Value, BuyerId = buyer.Id, Grade = grade, QuantityKg = body.QuantityKg, Note = NullIfEmpty(body.Note) };
     s.Inquiries.Add(inquiry);
     Notify.DemandAdded(s, inquiry, byBroker: me.Is(Role.Broker));
     return me.Is(Role.Broker) ? Results.Ok(InquiryForBroker(s, inquiry)) : Results.Ok(InquiryForBuyer(s, inquiry));
+}));
+
+signedIn.MapPut("/inquiries/{id:guid}", (Guid id, InquiryRequest body, ClaimsPrincipal who, Store store) => store.Write(s =>
+{
+    if (Actor(s, who) is not { } me || !me.Is(Role.Broker)) return Forbidden();
+    if (s.Inquiries.Find(i => i.Id == id && i.BrokerId == me.Id && i.Open) is not { } inquiry) return NotFound();
+    if (QuantityError(body.QuantityKg) is { } error) return Problem(error);
+    if (GradeRules.Parse(body.Grade, out var grade) is { } gradeError) return Problem(gradeError);
+    if (body.Note?.Length > 500) return Problem("Keep the details under 500 characters.");
+    if (body.QuantityKg < s.BookedKg(inquiry)) return Problem($"{s.BookedKg(inquiry):N0} kg is already booked.");
+    if (grade != inquiry.Grade && s.Matches.Exists(m => m.InquiryId == id && Matching.IsActive(m)))
+        return Problem("This demand already has a match, so its type and purity can't change. Close it and add a new one.");
+    (inquiry.Grade, inquiry.QuantityKg, inquiry.Note) = (grade, body.QuantityKg, NullIfEmpty(body.Note));
+    return Results.Ok(InquiryForBroker(s, inquiry));
 }));
 
 signedIn.MapPost("/inquiries/{id:guid}/close", (Guid id, ClaimsPrincipal who, Store store) => store.Write(s =>

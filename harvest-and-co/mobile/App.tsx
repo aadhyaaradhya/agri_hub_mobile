@@ -11,6 +11,7 @@ import { Register } from './src/screens/Register';
 import { Waiting } from './src/screens/Waiting';
 import { SessionProvider, useSession } from './src/session';
 import { color } from './src/theme';
+import { UpdateBar } from './src/ui/updateBar';
 import { T } from './src/ui/basics';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -36,6 +37,7 @@ function Screens() {
     <View style={{ flex: 1 }}>
       <StatusBar style={me?.status === 'new' || me?.status === 'rejected' ? 'dark' : 'light'} />
       {screen}
+      <UpdateBar />
       <Toast />
     </View>
   );

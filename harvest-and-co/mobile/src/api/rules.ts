@@ -27,14 +27,15 @@ export function person(p: { name: string; company: string; city: string; phone: 
 }
 export const quantity = (kg: number): Problem => (Number.isInteger(kg) && kg >= 1 && kg <= 10_000_000 ? null : 'Enter a quantity between 1 kg and 10,000 tons.');
 export function grade(g: Grade): Problem {
-  if (!(['husk', 'powder', 'seed', 'khakha'] as Product[]).includes(g.product)) return 'Choose husk, powder, seed or khakha.';
+  if (!(['husk', 'powder', 'seed', 'khakha', 'chit'] as Product[]).includes(g.product)) return 'Choose husk, powder, seed, khakha or chit.';
   if (g.purity !== null && !(g.purity >= 1 && g.purity <= 100 && places(g.purity, 1))) return 'Enter a purity between 1 and 100%.';
   if (g.purity === null && (g.product === 'husk' || g.product === 'powder')) return 'Choose the purity.';
   if (g.mesh !== null && g.product !== 'powder') return 'Mesh size is for powder only.';
   return g.mesh !== null && !(Number.isInteger(g.mesh) && g.mesh >= 10 && g.mesh <= 300) ? 'Enter a mesh size between 10 and 300.' : null;
 }
 export const note = (text: string | null | undefined, most = 200): Problem => ((text ?? '').length > most ? `Keep this under ${most} characters.` : null);
-export const stock = (s: { grade: Grade; quantityKg: number; note: string }): Problem => quantity(s.quantityKg) ?? grade(s.grade) ?? note(s.note);
+export const stock = (s: { grade: Grade; quantityKg: number; note: string }): Problem => quantity(s.quantityKg) ?? grade(s.grade) ?? note(s.note, 500);
+export const keepsBooked = (kg: number, booked: number): Problem => (kg < booked ? `${booked.toLocaleString('en-IN')} kg is already booked.` : null);
 export const price = (p: number): Problem => (validPrice(p) ? null : 'Enter a price per kg.');
 
 const active = (m: Match) => m.status !== 'rejected' && m.status !== 'cancelled';

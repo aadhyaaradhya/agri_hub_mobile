@@ -6,7 +6,7 @@ import { gradeText, productName, quantityText } from '../format';
 import { color } from '../theme';
 import { edited, Field, Press, T } from './basics';
 
-const PRODUCTS: Product[] = ['husk', 'powder', 'seed', 'khakha'];
+const PRODUCTS: Product[] = ['husk', 'powder', 'seed', 'khakha', 'chit'];
 const PURITIES = [99, 98, 95, 90, 85, 80, 70];
 const MESHES = [20, 40, 60, 80, 100];
 
@@ -22,8 +22,10 @@ const needsPurity = (p: Product) => p === 'husk' || p === 'powder';
 export const gradeReady = (g: Grade) => (g.purity === null ? !needsPurity(g.product) : g.purity >= 1 && g.purity <= 100);
 
 export function GradePicker({ value, onChange, wanted, noMesh, tint, ink }: { value: Grade; onChange: (g: Grade) => void; wanted: boolean; noMesh?: boolean; tint: string; ink: string }) {
-  const [other, setOther] = useState(false);
-  const [text, setText] = useState('');
+  // An entry being corrected may have a purity of its own.
+  const own = value.purity !== null && !PURITIES.includes(value.purity);
+  const [other, setOther] = useState(own);
+  const [text, setText] = useState(own ? String(value.purity) : '');
   const look = { tint, ink };
   const type = (t: string) => {
     const clean = t.replace(/[^\d.]/g, '').match(/^\d{0,3}(\.\d?)?/)?.[0] ?? '';

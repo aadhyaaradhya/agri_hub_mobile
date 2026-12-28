@@ -6,6 +6,7 @@ public record VerifyRequest(string? Phone, string? Code);
 public record RegisterRequest(string? Role, string? Name, string? Company, string? Gstin, string? City, string? BrokerCode, bool WhatsApp, string? Language, bool DailyRate);
 public record AddPartyRequest(string? Role, string? Phone, string? Name, string? Company, string? Gstin, string? City, bool WhatsApp, string? Language, bool DailyRate);
 public record DecisionRequest(bool Approve, string? Reason);
+public record EditPartyRequest(string? Phone, string? Name, string? Company, string? Gstin, string? City, bool WhatsApp, string? Language, bool DailyRate);
 public record PartyRoleRequest(string? Role);
 public record GradeRequest(string? Product, decimal? Purity, int? Mesh);
 public record OfferRequest(Guid? SupplierId, GradeRequest? Grade, long QuantityKg, decimal AskingPricePerKg, string? Note);
@@ -49,7 +50,7 @@ public record AdminUserView(PartyView Person, string Broker);
 public record LogView(DateTimeOffset At, string Who, string Action, string Detail);
 
 public record PartyView(Guid Id, string Role, string Status, string Name, string Company, string City,
-    string Gstin, string Phone, DateTimeOffset CreatedAt);
+    string Gstin, string Phone, DateTimeOffset CreatedAt, bool WhatsApp, string Language, bool DailyRate, IEnumerable<Earlier> Earlier);
 
 public record GradeView(string Product, decimal? Purity, int? Mesh);
 

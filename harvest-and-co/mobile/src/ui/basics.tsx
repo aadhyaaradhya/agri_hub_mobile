@@ -79,7 +79,7 @@ export function Field({ label, prefix, suffix, hint, hintTone = color.inkSoft, c
           onFocus={() => setFocused(true)}
           onBlur={(e) => { setFocused(false); input.onBlur?.(e); }}
           onChangeText={(t) => { edited(); input.onChangeText?.(t); }}
-          style={[styles.input, center && { textAlign: 'center' }]}
+          style={[styles.input, center && { textAlign: 'center' }, input.multiline && { minHeight: 92, lineHeight: 25, textAlignVertical: 'top' }]}
         />
         {suffix ? <T size={16} tone={color.inkSoft}>{suffix}</T> : null}
       </View>

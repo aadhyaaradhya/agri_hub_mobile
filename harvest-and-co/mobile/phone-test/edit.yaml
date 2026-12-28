@@ -1,0 +1,42 @@
+# Correct a party after a deal, write an instruction on a new demand for chit, delete an unused party.
+appId: com.isabgolbroker.app
+---
+- launchApp: { stopApp: true, clearState: false }
+- extendedWaitUntil: { visible: "Good .*, Test", timeout: 90000 }
+- tapOn: "Parties(, .*)?"
+- tapOn: "Real Buyer.*"
+- tapOn: "Edit details"
+- tapOn: { text: "Company name", index: 1 }
+- eraseText: 30
+- inputText: "Renamed Buyer"
+- hideKeyboard
+- scrollUntilVisible: { element: "Save changes" }
+- tapOn: "Save changes"
+- extendedWaitUntil: { visible: "Renamed Buyer.*", timeout: 20000 }
+- tapOn: "Renamed Buyer.*"
+- assertVisible: "Real Buyer, .*"
+- tapOn: "Close"
+- tapOn: "Second Firm.*"
+- scrollUntilVisible: { element: "Delete this party" }
+- tapOn: "Delete this party"
+- tapOn: "Delete now"
+- extendedWaitUntil: { notVisible: "Delete now", timeout: 20000 }
+- tapOn: "Home"
+- tapOn: "Add demand"
+- tapOn: "Renamed Buyer"
+- tapOn: "Chit"
+- scrollUntilVisible: { element: "Other details .optional." }
+- tapOn: { text: "Other details .optional.", index: 1 }
+- inputText: "Light colour only"
+- hideKeyboard
+- scrollUntilVisible: { element: { text: "Add demand", below: "Other details .optional." } }
+- tapOn: { text: "Add demand", below: "Other details .optional." }
+- extendedWaitUntil: { visible: "Add supply", timeout: 20000 }
+- stopApp
+- launchApp: { stopApp: true, clearState: false }
+- extendedWaitUntil: { visible: "Good .*, Test", timeout: 90000 }
+- tapOn: "Demand(, .*)?"
+- assertVisible: ".*Chit.*"
+- tapOn: "Parties(, .*)?"
+- assertVisible: "Renamed Buyer.*"
+- assertNotVisible: "Second Firm.*"

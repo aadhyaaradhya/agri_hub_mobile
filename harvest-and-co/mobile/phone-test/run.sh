@@ -20,6 +20,7 @@ echo "== files kept"; adb root >/dev/null 2>&1 || true; sleep 3; adb shell ls -l
 echo "== installed over the top"; adb install -r "$1"
 step finished
 step both
+step edit
 echo "== largest letters"; adb shell settings put system font_scale 1.3
 step again
 adb shell settings put system font_scale 1.0

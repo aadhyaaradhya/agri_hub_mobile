@@ -15,7 +15,7 @@ import { Empty } from '../ui/rows';
 import { decimalText, useAction } from './shared';
 import { languages } from './WhatsApp';
 
-const order = ['husk', 'powder', 'seed', 'khakha'];
+const order = ['husk', 'powder', 'seed', 'khakha', 'chit'];
 const key = (l: { product: string; purity: number | null }) => `${l.product} ${l.purity}`;
 const range = (l: RateLine) => (l.high > l.low ? `${rupees(l.low)}-${rupees(l.high).slice(1)}` : rupees(l.low));
 const when = (date: string) => (date === indiaDate() ? 'Today' : date === indiaDate(1) ? 'Yesterday' : day(date));

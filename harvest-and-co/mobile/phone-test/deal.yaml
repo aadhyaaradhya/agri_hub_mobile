@@ -29,18 +29,18 @@ appId: com.isabgolbroker.app
 - tapOn: "Add supply"
 - tapOn: "Real Supplier"
 - tapOn: "98%"
-- scrollUntilVisible: { element: "Note .optional." }
+- scrollUntilVisible: { element: "Other details .optional." }
 - tapOn: { text: "Asking price", index: 1 }
 - inputText: "500"
 - hideKeyboard
-- scrollUntilVisible: { element: { text: "Add supply", below: "Note .optional." } }
-- tapOn: { text: "Add supply", below: "Note .optional." }
+- scrollUntilVisible: { element: { text: "Add supply", below: "Other details .optional." } }
+- tapOn: { text: "Add supply", below: "Other details .optional." }
 - extendedWaitUntil: { visible: "Add demand", timeout: 20000 }
 - tapOn: "Add demand"
 - tapOn: "Real Buyer"
 - tapOn: "98%"
-- scrollUntilVisible: { element: { text: "Add demand", below: "Note .optional." } }
-- tapOn: { text: "Add demand", below: "Note .optional." }
+- scrollUntilVisible: { element: { text: "Add demand", below: "Other details .optional." } }
+- tapOn: { text: "Add demand", below: "Other details .optional." }
 - extendedWaitUntil: { visible: "Add supply", timeout: 20000 }
 - tapOn: "Demand(, .*)?"
 - tapOn: ".*Real Buyer.*"

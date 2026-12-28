@@ -1,0 +1,26 @@
+name: Set up automatic updates
+# Run once: makes the project on expo.dev and prints its id, which goes into harvest-and-co/mobile/expo-project.json. The id is not a secret.
+on:
+  push:
+    branches: [harvest-and-co]
+    paths: ['.github/workflows/set-up-updates.yml']
+permissions:
+  contents: read
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          test -n "$EXPO_TOKEN" || { echo "The secret EXPO_TOKEN is empty or has another name"; exit 1; }
+          mkdir app && cd app && git init -q
+          echo '{"name":"harvest-and-co","version":"1.0.0","dependencies":{"expo":"~58.0.0"}}' > package.json
+          echo '{"expo":{"name":"Harvest & Co.","slug":"harvest-and-co","android":{"package":"com.isabgolbroker.app"}}}' > app.json
+          npm install --no-audit --no-fund --silent
+          npx --yes eas-cli@28.5.0 whoami
+          npx --yes eas-cli@28.5.0 init --non-interactive --force
+          cat app.json

@@ -40,6 +40,9 @@ public static class Helpers
     public static User? PartyFor(Store s, User broker, Guid? id, Role role) =>
         s.Users.Find(u => u.Id == id && u.BrokerId == broker.Id && u.Is(role) && u.Status == AccountStatus.Approved);
 
+    /// <summary>One of this broker's own suppliers or buyers.</summary>
+    public static User? Party(Store s, User broker, Guid id) => s.Users.Find(u => u.Id == id && u.BrokerId == broker.Id && (u.Is(Role.Supplier) || u.Is(Role.Buyer)));
+
     public static MeView Me(Store s, string phone, User? u)
     {
         if (u is null) return new MeView(phone, "new", [], null, null, null, null, null, null, null, false, null, false, null, null, []);
@@ -56,7 +59,7 @@ public static class Helpers
     public static string RoleOf(User u) => u.Is(Role.Supplier) && u.Is(Role.Buyer) ? "both" : Text(u.Roles[0]);
     public static List<Role>? PartyRoles(string? value) => value switch { "supplier" => [Role.Supplier], "buyer" => [Role.Buyer], "both" => [Role.Supplier, Role.Buyer], _ => null };
 
-    public static PartyView PartyOf(User u) => new(u.Id, RoleOf(u), Text(u.Status), u.Name, u.Company, u.City, u.Gstin, u.Phone, u.CreatedAt);
+    public static PartyView PartyOf(User u) => new(u.Id, RoleOf(u), Text(u.Status), u.Name, u.Company, u.City, u.Gstin, u.Phone, u.CreatedAt, u.WhatsApp, u.Language, u.DailyRate, u.Earlier);
 
     public static BrokerOfferView ForBroker(Store s, Offer o)
     {

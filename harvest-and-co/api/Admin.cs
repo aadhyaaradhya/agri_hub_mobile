@@ -90,7 +90,8 @@ public static class Admin
 
     static readonly Dictionary<string, string> Actions = new()
     {
-        ["POST people"] = "Added a party", ["POST people/{id:guid}/decision"] = "Decided on a sign-up", ["PUT people/{id:guid}/role"] = "Changed supplier or buyer",
+        ["POST people"] = "Added a party", ["POST people/{id:guid}/decision"] = "Decided on a sign-up", ["PUT people/{id:guid}"] = "Edited a party", ["DELETE people/{id:guid}"] = "Deleted a party", ["PUT offers/{id:guid}"] = "Edited supply", ["PUT inquiries/{id:guid}"] = "Edited demand",
+        ["PUT people/{id:guid}/role"] = "Changed supplier or buyer",
         ["POST offers"] = "Added supply", ["PUT offers/{id:guid}/negotiated-price"] = "Changed the negotiated price", ["POST offers/{id:guid}/close"] = "Closed a lot",
         ["POST inquiries"] = "Added demand", ["POST inquiries/{id:guid}/close"] = "Closed an inquiry",
         ["POST matches"] = "Matched a lot", ["POST matches/{id:guid}/cancel"] = "Cancelled a match", ["POST matches/{id:guid}/quote"] = "Sent a quote",
@@ -116,6 +117,8 @@ public static class Admin
         foreach (var body in arguments) parts.Add(body switch
         {
             AddPartyRequest b => $"{Clean(b.Company)}, {b.Role}",
+            EditPartyRequest b => s.Users.Find(u => u.Id == id) is { } u ? Changes((u.Company, b.Company), (u.Gstin, Gstin.Normalize(b.Gstin)), (u.Name, b.Name), (u.Phone, Phone(b.Phone)), (u.City, b.City)) : "",
+            PartyRoleRequest b => b.Role ?? "",
             DecisionRequest b => b.Approve ? "approved" : "rejected",
             OfferRequest b => $"{Company(b.SupplierId)} {b.QuantityKg} kg at ₹{b.AskingPricePerKg:0.##}".Trim(),
             InquiryRequest b => $"{Company(b.BuyerId)} {b.QuantityKg} kg".Trim(),
@@ -131,6 +134,7 @@ public static class Admin
         });
         var text = string.Join(", ", parts.Where(p => p != ""));
         return text.Length > 300 ? text[..300] : text;
+        static string Changes(params (string Old, string? New)[] all) => string.Join(", ", all.Where(x => x.Old != Clean(x.New)).Select(x => $"{x.Old} to {Clean(x.New)}"));
         static string Price(decimal? p) => p is { } price ? $"₹{price:0.##}" : "none";
     }
 }

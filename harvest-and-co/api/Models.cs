@@ -5,6 +5,8 @@ public enum Role { SuperAdmin, Broker, Supplier, Buyer, Partner }
 public enum AccountStatus { Pending, Approved, Rejected, Deleted, Blocked }
 
 /// <summary>One person, identified by mobile number.</summary>
+public record Earlier(string Company, string Gstin, DateOnly Until);
+
 public class User
 {
     public Guid Id { get; init; } = Guid.NewGuid();
@@ -37,6 +39,9 @@ public class User
     public bool DailyRate { get; set; }
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
 
+    /// <summary>What the company was called, and its GST number, when earlier deals were booked.</summary>
+    public List<Earlier> Earlier { get; set; } = [];
+
     public bool Is(Role role) => Roles.Contains(role);
 }
 
@@ -46,15 +51,15 @@ public class Offer
     public Guid Id { get; init; } = Guid.NewGuid();
     public required Guid BrokerId { get; init; }
     public required Guid SupplierId { get; init; }
-    public required Grade Grade { get; init; }
-    public required long QuantityKg { get; init; }
+    public required Grade Grade { get; set; }
+    public required long QuantityKg { get; set; }
 
     /// <summary>What the supplier first asked, in rupees per kilo. Seen by that supplier and the broker.</summary>
-    public required decimal AskingPricePerKg { get; init; }
+    public required decimal AskingPricePerKg { get; set; }
 
     /// <summary>What the broker negotiated. Seen by the broker only.</summary>
     public decimal? NegotiatedPricePerKg { get; set; }
-    public string? Note { get; init; }
+    public string? Note { get; set; }
     public bool Open { get; set; } = true;
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
 }
@@ -67,9 +72,9 @@ public class Inquiry
     public required Guid BuyerId { get; init; }
 
     /// <summary>Purity here is the lowest the buyer accepts.</summary>
-    public required Grade Grade { get; init; }
-    public required long QuantityKg { get; init; }
-    public string? Note { get; init; }
+    public required Grade Grade { get; set; }
+    public required long QuantityKg { get; set; }
+    public string? Note { get; set; }
     public bool Open { get; set; } = true;
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
 }

@@ -2,7 +2,8 @@
   "expo": {
     "name": "Harvest & Co.",
     "slug": "isabgol-broker",
-    "version": "1.3.0",
+    "version": "1.4.0",
+    "runtimeVersion": "1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -22,7 +23,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.isabgolbroker.app",
-      "versionCode": 4
+      "versionCode": 5
     },
     "web": {
       "favicon": "./assets/favicon.png"

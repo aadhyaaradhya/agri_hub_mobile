@@ -157,7 +157,7 @@ export function BookForm({ match, free }: { match: BrokerMatch; free: number }) 
         </View>
       )}
       <Field label="GST on goods" suffix="%" keyboardType="decimal-pad" value={gst} onChangeText={(t) => setGst(decimalText(t, 2))} maxLength={5}
-        hint={match.grade.product === 'seed' ? 'Seed has been exempt since 1 November 2026' : match.grade.product === 'khakha' ? 'Check the rate for khakha with your CA' : 'Husk and powder are at 5%'} />
+        hint={match.grade.product === 'seed' ? 'Seed has been exempt since 1 November 2026' : match.grade.product === 'khakha' || match.grade.product === 'chit' ? `Check the rate for ${match.grade.product} with your CA` : 'Husk and powder are at 5%'} />
       {broker && <Field label="GST on your brokerage" suffix="%" keyboardType="decimal-pad" value={brokerageGst} onChangeText={(t) => setBrokerageGst(decimalText(t, 2))} maxLength={5} hint="Brokerage is a service, usually at 18%. Confirm with your CA, then enter it." />}
       <TermsPicker label="Buyer pays you" value={buyerTerms} onChange={setBuyerTerms} />
       <TermsPicker label="You pay the supplier" value={supplierTerms} onChange={setSupplierTerms} />

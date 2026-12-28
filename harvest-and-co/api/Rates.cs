@@ -181,6 +181,7 @@ public static partial class Rates
         ["husk"] = Product.Husk, ["bhusi"] = Product.Husk, ["ભૂસી"] = Product.Husk, ["ભુસી"] = Product.Husk, ["भूसी"] = Product.Husk,
         ["powder"] = Product.Powder, ["પાવડર"] = Product.Powder, ["પાઉડર"] = Product.Powder, ["पाउडर"] = Product.Powder, ["पावडर"] = Product.Powder,
         ["seed"] = Product.Seed, ["seeds"] = Product.Seed, ["dana"] = Product.Seed, ["દાણા"] = Product.Seed, ["दाना"] = Product.Seed, ["दाने"] = Product.Seed,
+        ["chit"] = Product.Chit, ["chitt"] = Product.Chit, ["ચિટ"] = Product.Chit, ["ચીટ"] = Product.Chit, ["चिट"] = Product.Chit, ["चीट"] = Product.Chit,
         ["khakha"] = Product.Khakha, ["ખાખા"] = Product.Khakha, ["खाखा"] = Product.Khakha,
     };
 

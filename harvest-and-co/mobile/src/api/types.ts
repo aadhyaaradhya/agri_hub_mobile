@@ -36,12 +36,17 @@ export type Person = {
   gstin: string;
   phone: string;
   createdAt: string;
+  whatsApp?: boolean;
+  language?: Language;
+  dailyRate?: boolean;
+  /** Its name and GST number when earlier deals were booked. */
+  earlier?: { company: string; gstin: string; until: string }[];
 };
 
 /** For the super admin only. */
 export type AdminPanel = { brokeragePerKg: number; partners: Person[]; users: { person: Person; broker: string }[]; log: { at: string; who: string; action: string; detail: string }[] };
 
-export type Product = 'husk' | 'powder' | 'seed' | 'khakha';
+export type Product = 'husk' | 'powder' | 'seed' | 'khakha' | 'chit';
 /** Purity in percent. On an inquiry it is the lowest the buyer accepts. Mesh is for powder only. */
 export type Grade = { product: Product; purity: number | null; mesh: number | null };
 
@@ -207,9 +212,14 @@ export interface Api {
   register(body: CompanyDetails & Contact & { role: PartyRole | 'broker'; brokerCode: string }): Promise<Me>;
   people(): Promise<Person[]>;
   addPerson(body: CompanyDetails & Contact & { role: PartyRole; phone: string }): Promise<Person>;
+  updatePerson(id: string, body: CompanyDetails & Contact & { phone: string }): Promise<void>;
+  /** Only for one without any supply or demand. */
+  removePerson(id: string): Promise<void>;
   setPersonRole(id: string, role: PartyRole): Promise<void>;
   decide(id: string, approve: boolean, reason?: string): Promise<void>;
   offers(): Promise<Offer[]>;
+  updateOffer(id: string, body: { grade: Grade; quantityKg: number; askingPricePerKg: number; note: string }): Promise<void>;
+  updateInquiry(id: string, body: { grade: Grade; quantityKg: number; note: string }): Promise<void>;
   addOffer(body: { supplierId?: string; grade: Grade; quantityKg: number; askingPricePerKg: number; note: string }): Promise<void>;
   setNegotiatedPrice(id: string, pricePerKg: number | null): Promise<void>;
   closeOffer(id: string): Promise<void>;
