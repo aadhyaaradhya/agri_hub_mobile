@@ -1,0 +1,26 @@
+name: Send to Expo Go
+# For trying the app on an iPhone inside Expo Go, without an Apple developer account. Only members of the Expo project can open it.
+on:
+  push:
+    branches: [harvest-and-co]
+    paths: ['harvest-and-co/mobile/release.txt', '.github/workflows/expo-go.yml']
+permissions:
+  contents: read
+concurrency: expo-go
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: harvest-and-co/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci && npm run typecheck
+      - run: npx --yes eas-cli@28.5.0 update --channel expo-go --platform ios --message "Expo Go $(node -p "require('./app.json').expo.version")" --clear-cache --non-interactive
+        env:
+          EXPO_GO: '1'
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
