@@ -2,6 +2,7 @@ import * as Updates from 'expo-updates';
 import { useEffect, useState } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSession } from '../session';
 import { color } from '../theme';
 import { Press, T } from './basics';
 
@@ -12,6 +13,7 @@ async function fetchNewer() {
 }
 
 export function UpdateBar() {
+  const { me } = useSession();
   const { isUpdatePending } = Updates.useUpdates();
   const [later, setLater] = useState(false);
   const insets = useSafeAreaInsets();
@@ -19,7 +21,8 @@ export function UpdateBar() {
     const sub = AppState.addEventListener('change', (state) => { if (state === 'active') fetchNewer(); });
     return () => sub.remove();
   }, []);
-  if (!isUpdatePending || later) return null;
+  // While someone is still setting up, the bar would lie over the button they need. They get the update on the next start.
+  if (!isUpdatePending || later || me?.status !== 'approved') return null;
   return (
     <View style={[styles.bar, { bottom: insets.bottom + 92 }]}>
       <T size={16} weight="medium" tone={color.white} style={{ flex: 1 }}>A new version is ready</T>
