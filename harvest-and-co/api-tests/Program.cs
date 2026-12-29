@@ -543,6 +543,41 @@ try
         Check("details over 500 characters are refused", !(await trader.Post("/inquiries", new { buyerId = IdOf(second), grade = Husk98, quantityKg = 1, note = new string('x', 501) })).Ok);
     }
 
+    Section("Two prices while bargaining");
+    {
+        var middle = await Login("9000000401"); await Register(middle, "broker", ""); await ApproveAll(owner);
+        string IdOf(Reply r) => r.Json.GetProperty("id").GetString()!;
+        async Task<string> AddOne(string role, string number) => IdOf(await middle.Post("/people", new { role, phone = number, name = "Raj", company = "Firm " + number[^3..], city = "Unjha", gstin = NextGstin(), whatsApp = false, language = "en", dailyRate = false }));
+        var (seller, taker, taker2) = (await AddOne("supplier", "9000000402"), await AddOne("buyer", "9000000403"), await AddOne("buyer", "9000000404"));
+        var goods = IdOf(await middle.Post("/offers", new { supplierId = seller, grade = Husk98, quantityKg = 1000, askingPricePerKg = 507 }));
+        var wish = IdOf(await middle.Post("/inquiries", new { buyerId = taker, grade = Husk98, quantityKg = 600 }));
+        var wish2 = IdOf(await middle.Post("/inquiries", new { buyerId = taker2, grade = new { product = "husk", purity = 99 }, quantityKg = 600 }));
+        var takers = (await middle.Get($"/offers/{goods}/buyers")).Json.EnumerateArray().ToList();
+        Check("a lot finds its buyers, those that fit first", takers.Count == 2 && takers[0].GetProperty("inquiry").GetProperty("id").GetString() == wish && takers[0].GetProperty("fits").GetBoolean() && !takers[1].GetProperty("fits").GetBoolean());
+        Check("nobody else can ask for them", (await owner.Get($"/offers/{goods}/buyers")).Status == HttpStatusCode.NotFound && (await (await Login("9000000402")).Get($"/offers/{goods}/buyers")).Status == HttpStatusCode.Forbidden);
+        Check("a wrong price is refused", !(await middle.Post("/matches", new { offerId = goods, inquiryId = wish, quantityKg = 600, acceptLowerGrade = false, buyPricePerKg = -1 })).Ok);
+        var talk = await middle.Post("/matches", new { offerId = goods, inquiryId = wish, quantityKg = 600, acceptLowerGrade = false, buyPricePerKg = 507 });
+        Check("a match can start with one price", talk.Ok && talk.Json.GetProperty("buyPricePerKg").GetDecimal() == 507 && talk.Json.GetProperty("sellPricePerKg").ValueKind == JsonValueKind.Null);
+        object Prices(int kg, object? buy, object? sell) => new { quantityKg = kg, buyPricePerKg = buy, sellPricePerKg = sell };
+        Check("both prices change while bargaining", (await middle.Put($"/matches/{IdOf(talk)}/prices", Prices(500, 503.5, 538.25))).Json.GetProperty("sellPricePerKg").GetDecimal() == 538.25m);
+        Check("not above what is free or needed", !(await middle.Put($"/matches/{IdOf(talk)}/prices", Prices(601, 503.5, 538.25))).Ok);
+        Check("another broker can't touch them", (await owner.Put($"/matches/{IdOf(talk)}/prices", Prices(500, 1, 2))).Status == HttpStatusCode.NotFound);
+        var (sellerApp, takerApp) = (await Login("9000000402"), await Login("9000000403"));
+        async Task<bool> Leaks(Client c, params string[] secrets)
+        {
+            var seen = "";
+            foreach (var path in new[] { "/me", "/offers", "/inquiries", "/matches", "/samples", "/my-sales", "/messages", "/market" }) seen += (await c.Get(path)).Body;
+            return secrets.Any(Plain(seen).Contains);
+        }
+        Check("neither side sees a price while you bargain", !await Leaks(sellerApp, "503.5", "538.25") && !await Leaks(takerApp, "503.5", "538.25", "507"));
+        var term = new { kind = "delivery", days = 0 };
+        var locked = await middle.Post($"/matches/{IdOf(talk)}/book", new { mode = "trader", quantityKg = 500, buyPricePerKg = 503.5, sellPricePerKg = 538.25, buyerBrokeragePerKg = 0, supplierBrokeragePerKg = 0, gstPercent = 5, brokerageGstPercent = 0, buyerTerms = term, supplierTerms = term });
+        Check("a deal can be locked without a sample", locked.Ok && locked.Json.GetProperty("deal").GetProperty("earning").GetDecimal() == 17375m);
+        Check("neither side sees them after it is locked", !await Leaks(sellerApp, "503.5", "538.25", "17375") && !await Leaks(takerApp, "503.5", "538.25", "17375", "507"));
+        Check("a locked deal can't change", !(await middle.Put($"/matches/{IdOf(talk)}/prices", Prices(500, 1, 2))).Ok && (await middle.Get("/matches")).Json[0].GetProperty("deal").GetProperty("buyPricePerKg").GetDecimal() == 503.5m);
+        Check("and can't be locked twice", !(await middle.Post($"/matches/{IdOf(talk)}/book", new { mode = "trader", quantityKg = 100, buyPricePerKg = 1, sellPricePerKg = 2, gstPercent = 5, buyerTerms = term, supplierTerms = term })).Ok);
+    }
+
     Section("Deleting an account");
     Check("not while a deal is unfinished", !(await foods.Delete("/me")).Ok && (await foods.Get("/me")).Body.Contains("approved"));
     Check("not while others depend on it", !(await owner.Delete("/me")).Ok && !(await dealer.Delete("/me")).Ok);

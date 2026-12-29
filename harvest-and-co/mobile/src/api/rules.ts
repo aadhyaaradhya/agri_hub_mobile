@@ -51,6 +51,10 @@ export function pair(lot: { open: boolean; grade: Grade; supplierId: string } | 
   return already ? 'These two are already matched.' : null;
 }
 
+export const prices = (p: { buyPricePerKg?: number | null; sellPricePerKg?: number | null }): Problem =>
+  ([p.buyPricePerKg, p.sellPricePerKg].every((x) => x === null || x === undefined || validPrice(x)) ? null : 'Enter the price per kg.');
+export const unbooked = (m: Match | undefined): Problem => step(m, null) ?? (m!.status === 'booked' ? 'This deal is already booked.' : null);
+
 export function quote(m: Match, q: { pricePerKg: number; brokeragePerKg: number; validHours: number }): Problem {
   if (m.status === 'booked') return 'This deal is already booked.';
   if (!validPrice(q.pricePerKg)) return 'Enter a price per kg.';

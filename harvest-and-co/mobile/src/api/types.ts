@@ -84,6 +84,10 @@ export type Market = { supplyKg: number; demandKg: number; grades: GradeTotal[] 
 
 export type Candidate = { offer: Offer; leftKg: number; fits: boolean; reason: string | null };
 
+/** A demand that a lot could serve, seen from the lot. */
+export type Wanted = { inquiry: Inquiry; leftKg: number; fits: boolean; reason: string | null };
+export type Prices = { buyPricePerKg: number | null; sellPricePerKg: number | null };
+
 export type SampleStatus = 'requested' | 'sent' | 'received';
 /** Broker: with the code buyers see. Supplier: with their lot, and no code. */
 export type Sample = {
@@ -153,6 +157,9 @@ export type BrokerMatch = MatchBase & {
   sampleSent: boolean;
   supplierId: string;
   buyerId: string;
+  /** The broker's own two prices while bargaining. Final only once booked. */
+  buyPricePerKg?: number | null;
+  sellPricePerKg?: number | null;
   deal: BrokerDeal | null;
   createdAt: string;
 };
@@ -228,9 +235,11 @@ export interface Api {
   closeInquiry(id: string): Promise<void>;
   market(): Promise<Market>;
   candidates(inquiryId: string): Promise<Candidate[]>;
+  buyersFor(offerId: string): Promise<Wanted[]>;
   brokerMatches(): Promise<BrokerMatch[]>;
   buyerMatches(): Promise<BuyerMatch[]>;
-  addMatch(body: { offerId: string; inquiryId: string; quantityKg: number; acceptLowerGrade: boolean }): Promise<void>;
+  addMatch(body: { offerId: string; inquiryId: string; quantityKg: number; acceptLowerGrade: boolean } & Partial<Prices>): Promise<{ id: string }>;
+  setPrices(matchId: string, body: Prices & { quantityKg: number }): Promise<void>;
   samples(): Promise<Sample[]>;
   askForSample(offerId: string): Promise<void>;
   markSampleSent(id: string, courier: string): Promise<void>;

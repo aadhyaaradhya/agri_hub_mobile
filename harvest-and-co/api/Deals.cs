@@ -49,8 +49,10 @@ public static class Deals
         // ---------- Booking ----------
 
         api.MapPost("/matches/{id:guid}/book", (Guid id, BookRequest body, ClaimsPrincipal who, Store store) =>
-            Matching.Step(id, who, store, MatchStatus.Approved, (s, match) =>
+            // A sample is optional, so a deal can be booked at any point before.
+            Matching.Step(id, who, store, null, (s, match) =>
             {
+                if (match.Status == MatchStatus.Booked) return "This deal is already booked.";
                 var offer = s.Offers.First(o => o.Id == match.OfferId);
                 var inquiry = s.Inquiries.First(i => i.Id == match.InquiryId);
                 if (Matching.QuantityProblem(s, offer, inquiry, body.QuantityKg) is { } error) return error;

@@ -26,6 +26,20 @@ public static class Matching
                 .Select(x => new CandidateView(ForBroker(s, x.Offer), s.LeftKg(x.Offer), x.Short is null, x.Short)));
         }));
 
+        // The same from the other side: who could take this lot.
+        api.MapGet("/offers/{id:guid}/buyers", (Guid id, ClaimsPrincipal who, Store store) => store.Read(s =>
+        {
+            if (Actor(s, who) is not { } me || !me.Is(Role.Broker)) return Forbidden();
+            if (s.Offers.Find(o => o.Id == id && o.BrokerId == me.Id) is not { } offer) return NotFound();
+            return Results.Ok(s.Inquiries
+                .Where(i => i.BrokerId == me.Id && i.Open && i.BuyerId != offer.SupplierId && i.Grade.Product == offer.Grade.Product && s.LeftKg(i) > 0)
+                .Where(i => !s.Matches.Exists(m => m.OfferId == id && m.InquiryId == i.Id && IsUnbooked(m)))
+                .Select(i => (Inquiry: i, Short: GradeRules.Shortfall(offer.Grade, i.Grade)))
+                .OrderBy(x => x.Short is not null)
+                .ThenBy(x => Math.Abs((x.Inquiry.Grade.Purity ?? 0) - (offer.Grade.Purity ?? 0)))
+                .Select(x => new WantedView(InquiryForBroker(s, x.Inquiry), s.LeftKg(x.Inquiry), x.Short is null, x.Short)));
+        }));
+
         api.MapGet("/matches", (ClaimsPrincipal who, Store store) => store.Read(s =>
         {
             var me = Actor(s, who);
@@ -48,7 +62,8 @@ public static class Matching
             if (GradeRules.Shortfall(offer.Grade, inquiry.Grade) is { } shortfall && !body.AcceptLowerGrade) return Problem(shortfall + ".");
             if (s.Matches.Exists(m => m.OfferId == offer.Id && m.InquiryId == inquiry.Id && IsUnbooked(m))) return Problem("These two are already matched.", 409);
             if (QuantityProblem(s, offer, inquiry, body.QuantityKg) is { } error) return Problem(error);
-            var match = new Match { BrokerId = me.Id, OfferId = offer.Id, InquiryId = inquiry.Id, QuantityKg = body.QuantityKg };
+            if (PricesProblem(body.BuyPricePerKg, body.SellPricePerKg) is { } priceError) return Problem(priceError);
+            var match = new Match { BrokerId = me.Id, OfferId = offer.Id, InquiryId = inquiry.Id, QuantityKg = body.QuantityKg, BuyPricePerKg = body.BuyPricePerKg, SellPricePerKg = body.SellPricePerKg };
             s.Matches.Add(match);
             return Results.Ok(MatchForBroker(s, match));
         }));
@@ -90,6 +105,17 @@ public static class Matching
         }));
 
         // ---------- Moving a match along ----------
+
+        // Bargaining: both prices and the quantity can change as often as needed, until the deal is booked.
+        api.MapPut("/matches/{id:guid}/prices", (Guid id, PricesRequest body, ClaimsPrincipal who, Store store) =>
+            Step(id, who, store, null, (s, match) =>
+            {
+                if (match.Status == MatchStatus.Booked) return "This deal is already booked.";
+                if (QuantityProblem(s, s.Offers.First(o => o.Id == match.OfferId), s.Inquiries.First(i => i.Id == match.InquiryId), body.QuantityKg) is { } error) return error;
+                if (PricesProblem(body.BuyPricePerKg, body.SellPricePerKg) is { } priceError) return priceError;
+                (match.QuantityKg, match.BuyPricePerKg, match.SellPricePerKg) = (body.QuantityKg, body.BuyPricePerKg, body.SellPricePerKg);
+                return null;
+            }));
 
         api.MapPost("/matches/{id:guid}/send-sample", (Guid id, CourierRequest body, ClaimsPrincipal who, Store store) =>
             Step(id, who, store, MatchStatus.Matched, (s, match) =>
@@ -171,6 +197,7 @@ public static class Matching
         return kg > s.LeftKg(inquiry) ? $"The buyer needs only {s.LeftKg(inquiry):N0} kg more." : null;
     }
 
+    static string? PricesProblem(decimal? buy, decimal? sell) => (buy is { } b && !ValidPrice(b)) || (sell is { } p && !ValidPrice(p)) ? "Enter the price per kg." : null;
     static string StatusOf(Sample x) => x.ReceivedAt is not null ? "received" : x.SentAt is not null ? "sent" : "requested";
     static BrokerSampleView SampleForBroker(Sample x) => new(x.Id, x.OfferId, x.Code, StatusOf(x), x.SupplierCourier, x.RequestedAt);
 
@@ -182,7 +209,7 @@ public static class Matching
         return new(m.Id, m.OfferId, m.InquiryId, s.Users.First(u => u.Id == offer.SupplierId).Company, s.Users.First(u => u.Id == inquiry.BuyerId).Company,
             offer.Grade.View(), inquiry.Grade.View(), m.QuantityKg, offer.NegotiatedPricePerKg ?? offer.AskingPricePerKg, Text(m.Status),
             sample is null ? null : SampleForBroker(sample), m.SampleSentAt is not null, m.Courier, m.Feedback,
-            Deals.QuoteOf(m), Deals.DealForBroker(m), offer.SupplierId, inquiry.BuyerId, m.CreatedAt);
+            Deals.QuoteOf(m), Deals.DealForBroker(m), offer.SupplierId, inquiry.BuyerId, m.CreatedAt, m.BuyPricePerKg, m.SellPricePerKg);
     }
 
     static BuyerMatchView MatchForBuyer(Store s, Match m) => new(m.Id, m.InquiryId, s.Samples.Find(x => x.Id == m.SampleId)?.Code,

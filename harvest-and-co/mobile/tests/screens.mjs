@@ -74,6 +74,7 @@ async function phone(saved, size = { width: 390, height: 800 }) {
   await p.waitForFunction(() => document.body.innerText.length > 40, null, { timeout: 20000 });
   await sleep(500);
 }
+const shot = async (name) => { if (process.env.SHOTS) { await sleep(500); await p.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); } };
 const keep = () => p.evaluate(() => Object.fromEntries(Object.entries(localStorage)));
 const restart = async () => { await p.reload(); await p.waitForFunction(() => document.body.innerText.length > 40); await sleep(700); };
 async function part(name, work) {
@@ -167,8 +168,8 @@ await part('one company as supplier and buyer', async () => {
   await lot('Second Firm', '490'); await want('Second Firm');
   // Each sells to the other, in two deals each way, all open at once.
   const deal = async (buyer, seller, tons) => {
-    await tab('Demand'); await row(buyer); await tap('Find supply'); await sleep(400); await p.getByText(seller).last().click(); await sleep(200); await choose('Tons').catch(() => {}); await type('Quantity', String(tons)); await p.getByRole('button', { name: /^Match / }).last().click(); await sleep(800);
-    await p.getByText(/8% husk|Husk 98%|husk/i).first().click(); await sleep(400); await tap("Buyer doesn't need a sample"); await sleep(500); await tap('Price agreed by phone? Book it'); await type('You sell at', '510'); await p.getByRole('button', { name: /^Book / }).last().click(); await sleep(900); await close();
+    await tab('Demand'); await row(buyer); await tap('Find supply'); await sleep(400); await p.getByText(seller).last().click(); await sleep(200); await choose('Tons').catch(() => {}); await type('Quantity', String(tons)); await tap('Save, not final yet'); await sleep(800);
+    await p.getByText(/8% husk|Husk 98%|husk/i).first().click(); await sleep(400); await type('You sell at', '510'); await tap('Lock the deal'); await sleep(900); await close();
   };
   for (const [b, s] of [['Both Ways', 'Second Firm'], ['Both Ways', 'Second Firm'], ['Second Firm', 'Both Ways'], ['Second Firm', 'Both Ways']]) await deal(b, s, 4);
   const booked = (await deals()).filter((m) => m.status === 'booked');
@@ -230,7 +231,7 @@ await part('add demand', async () => {
   await tap('Add demand'); await p.getByRole('button', { name: new RegExp(buyerName) }).last().click(); await tap('Seed'); await type('Other details', 'n'.repeat(700)); ok('details stop at 500', (await valueOf('Other details')).length === 500); await tap('Add demand'); await sleep(700);
   ok('seed without purity, long note', (await wishes()).length === 2);
   await tab('Demand'); await fits('demand'); await row(buyerName); await fits('demand details');
-  await tap('Find supply'); ok('no lot yet is said plainly', await sees('No other open lot')); await tap('Close this inquiry'); await sleep(600);
+  await tap('Find supply'); ok('no lot yet is said plainly', await sees('No other open lot')); await close(); await row(buyerName); await tap('Close this inquiry'); await sleep(600);
   ok('demand closed', (await wishes()).filter((x) => !x.open).length === 1);
 });
 
@@ -245,19 +246,32 @@ await part('match supplier to buyer', async () => {
   await tab('Demand'); await row(buyerName); await tap('Find supply'); await sleep(500);
   ok('both lots offered, lower one marked', await sees('Shree Supplier') && await sees('85')); await fits('choose a lot');
   await p.getByText('Shree Supplier').first().click(); await sleep(200);
-  ok('filled with what the buyer needs', (await valueOf('Quantity')) === '8');
-  await type('Quantity', '0'); ok('zero refused', await grey('Match 0 kg').catch(() => true));
-  await type('Quantity', '9'); await p.getByRole('button', { name: /^Match / }).last().click(); await sleep(500); ok('more than the buyer needs refused', (await deals()).length === 0);
-  await type('Quantity', '11'); await p.getByRole('button', { name: /^Match / }).last().click(); await sleep(500); ok('more than the lot refused', (await deals()).length === 0);
-  await type('Quantity', '8'); await twice('Match 8 tons'); ok('two quick taps make one match', (await deals()).length === 1);
-  await openDeal(); await fits('new match'); await tap('Cancel match'); ok('asks before cancelling', await button('Keep it').count() > 0); await tap('Keep it'); ok('kept', (await status()) === 'matched');
+  ok('filled with what the buyer needs and the supplier asks', (await valueOf('Quantity')) === '8' && (await valueOf('You buy at')) === '500' && (await valueOf('You sell at')) === '');
+  ok('says what is missing to lock', await grey('Lock the deal') && await sees('still needed: your selling price'));
+  for (const q of ['0', '', '9', '11']) { await type('Quantity', q); ok(`quantity "${q}" refused`, await grey('Lock the deal') && await grey('Save, not final yet')); }
+  ok('and says why', await sees('Too much')); await type('Quantity', '8');
+  await type('You sell at', '490'); ok('a loss is said plainly', await sees('You lose') && await button('Lock the deal at a loss').count() === 1);
+  await type('You sell at', '530'); ok('margin shown: 30 a kilo, 2,40,000 in all', await sees('Your margin') && await sees('₹2,40,000') && await sees('₹30 per kg')); await button('Lock the deal').scrollIntoViewIfNeeded(); await shot('prices'); await fits('prices');
+  await type('You sell at', ''); await twice('Save, not final yet'); ok('two quick taps make one match, with one price', (await deals()).length === 1 && (await deals())[0].buyPricePerKg === 500 && (await deals())[0].sellPricePerKg === null, JSON.stringify(await deals()));
+  await close(); await tab('Deals'); ok('the list says what is next', await sees('Agree the other price') && await sees('Buy ₹500')); await fits('bargaining in the list');
+  await openDeal(); await fits('new match'); await type('You buy at', '495.50'); await type('You sell at', '532'); await twice('Save, not final yet'); await restart(); await tab('Deals'); ok('new prices kept after a restart', await sees('Buy ₹495.50, sell ₹532: ₹36.50 per kg margin') && await sees('Lock the deal once both sides agree')); await shot('bargaining');
+  await openDeal(); ok('and filled in again', (await valueOf('You buy at')) === '495.5' && (await valueOf('You sell at')) === '532'); await type('You sell at', '528');
+  await tap('Cancel match'); ok('asks before cancelling', await button('Keep it').count() > 0); await tap('Keep it'); ok('kept', (await status()) === 'matched');
   await tap('Cancel match'); await tap('Cancel match'); await sleep(600); ok('cancelled', (await status()) === 'cancelled');
   await close(); await tab('Demand'); await row(buyerName); await tap('Find supply'); await sleep(400);
-  await p.getByText('Shree Supplier').last().click(); await sleep(200); const any = p.getByRole('button', { name: /^Match .* anyway$/ });
-  ok('lower grade needs "anyway"', await any.count() === 1); if (await any.count()) { await any.click(); await sleep(700); ok('matched on purpose', (await deals()).length === 2); }
+  await p.getByText('Shree Supplier').last().click(); await sleep(200); ok('a lower grade is said again before the prices', await sees('You can still go on if the buyer agrees'));
+  await type('You sell at', '480'); await twice('Lock the deal'); await sleep(500); ok('locked at once, one deal, no sample', (await deals()).length === 2 && (await status()) === 'booked' && (await deals()).at(-1).deal.sellPricePerKg === 480);
 });
 
-const shot = async (name) => { if (process.env.SHOTS) { await sleep(500); await p.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); } };
+await part('start from the supply', async () => {
+  await phone(stocked); await tab('Supply'); await p.getByText('Shree Supplier').last().click(); await sleep(400); await shot('find-buyer'); await tap('Find buyer'); await sleep(500);
+  ok('the buyer is offered', await sees('Choose a buyer') && await sees('needs 8 tons')); await fits('choose a buyer'); await p.getByText(buyerName).last().click(); await sleep(200);
+  ok('filled in', (await valueOf('Quantity')) === '8' && (await valueOf('You buy at')) === '500'); await type('Quantity', '5'); await type('You sell at', '540'); await twice('Lock the deal'); await sleep(500);
+  const d = (await deals()); ok('one deal at both prices', d.length === 1 && d[0].status === 'booked' && d[0].quantityKg === 5000 && d[0].deal.buyPricePerKg === 500 && d[0].deal.sellPricePerKg === 540, JSON.stringify(d));
+  await openDeal('Running'); ok('2,00,000 earned', await sees('₹2,00,000')); ok('prices are fixed now', !(await field('You sell at').count())); await close();
+  await tab('Supply'); await p.getByText('Shree Supplier').last().click(); await sleep(400); await tap('Find buyer'); await sleep(400); ok('the rest can go to the same buyer', await sees('needs 3 tons'));
+});
+
 await part('correct what was entered', async () => {
   await phone(stocked); await tab('Parties'); await row('Shree Supplier'); await shot('party'); await tap('Edit details'); await fits('edit party'); 
   ok('filled with what is there', (await valueOf('Company name')) === 'Shree Supplier' && (await valueOf('GST number')) === '24ABCDE1234F1Z6' && (await valueOf('Mobile number')) === '9812345678' && !(await grey('Save changes')));
@@ -271,9 +285,9 @@ await part('correct what was entered', async () => {
   let l = (await lots()).find((o) => o.askingPricePerKg === 555.5); ok('lot corrected', l && l.quantityKg === 12000 && l.grade.purity === 97.5 && l.note === 'Light colour only\n25 kg bags', JSON.stringify(l)); ok('still two lots', (await lots()).length === 2);
   await close(); await p.getByText('Shree Supplier LLP').first().click(); await sleep(400); await tap('Edit this lot'); ok('a purity of its own is filled in', (await valueOf('Purity')) === '97.5'); await type('Purity', ''); ok('and compulsory', await grey('Save changes')); await type('Purity', '98'); await tap('Save changes'); await sleep(600);
   await tab('Demand'); await row(buyerName); await tap('Edit this demand'); await fits('edit demand'); await type('Other details', 'Needs white colour, no smell'); await tap('Save changes'); await sleep(600); ok('instruction saved', (await wishes())[0].note === 'Needs white colour, no smell');
-  await close(); await row(buyerName); await tap('Find supply'); await sleep(400); ok("the lot's details show while choosing", await sees('25 kg bags')); await p.getByText('₹555.5').last().click(); await sleep(200); await tap('Match 8 tons'); await sleep(700);
+  await close(); await row(buyerName); await tap('Find supply'); await sleep(400); ok("the lot's details show while choosing", await sees('25 kg bags')); await p.getByText('₹555.5').last().click(); await sleep(200); await tap('Save, not final yet'); await sleep(700);
   await openDeal(); ok('both details are on the match', await sees('Needs white colour, no smell') && await sees('Light colour only')); await shot('deal-details'); await fits('match with details');
-  await tap("Buyer doesn't need a sample"); await sleep(400); await tap('Price agreed by phone? Book it'); await type('You sell at', '560'); await p.getByRole('button', { name: /^Book / }).last().click(); await sleep(800); await close();
+  await type('You sell at', '560'); await tap('Lock the deal'); await sleep(800); await close();
   await tab('Supply'); await p.getByText('Shree Supplier LLP').first().click(); await sleep(400); await tap('Edit this lot'); ok('type is fixed after a deal, and says so', await sees("can't change any more") && !(await button('Seed').count())); await choose('Tons'); await type('Quantity', '7'); ok('not below what is booked', await grey('Save changes') && await sees('8 tons is already booked')); await type('Quantity', '8'); await tap('Save changes'); await sleep(600); ok('down to what is booked', (await lots()).some((o) => o.quantityKg === 8000));
   await close(); await tab('Parties'); await row('Shree Supplier LLP'); ok('a party in use can only be edited', !(await button('Delete this party').count()) && await sees("can't be deleted"));
   await tap('Edit details'); await type('Company name', 'Shree Exports LLP'); await type('GST number', '29AAGCB7383J1Z4'); ok('says the old name stays on record', await sees('stay on record')); await tap('Save changes'); await sleep(700);
@@ -284,7 +298,7 @@ await part('correct what was entered', async () => {
   await tab('Home'); await tap('Add supply'); await tap('Shree Exports LLP'); await tap('Chit'); await type('Asking price', '30'); await shot('add-supply'); await field('Other details').scrollIntoViewIfNeeded(); await type('Other details', 'Brown colour, 50 kg bags'); await shot('add-supply-details'); await tap('Add supply'); await sleep(700); ok('chit needs no purity', (await lots()).some((o) => o.grade.product === 'chit' && o.grade.purity === null));
 });
 
-async function toBooking() { await tab('Demand'); await row(buyerName); await tap('Find supply'); await sleep(400); await p.getByText('Shree Supplier').first().click(); await sleep(200); await tap('Match 8 tons'); await sleep(700); }
+async function toBooking() { await tab('Demand'); await row(buyerName); await tap('Find supply'); await sleep(400); await p.getByText('Shree Supplier').first().click(); await sleep(200); await tap('Save, not final yet'); await sleep(700); }
 
 await part('whole deal as trader', async () => {
   await phone(stocked); await toBooking(); await openDeal();
@@ -292,18 +306,14 @@ await part('whole deal as trader', async () => {
   await restart(); await openDeal(); await tap('I have the sample'); await sleep(500);
   await type('Courier details', 'DTDC 55'); await tap('Sample sent to buyer'); await sleep(500); ok('sent', (await status()) === 'samplesent');
   await type('Feedback', 'Good swell'); await tap('Approve'); await sleep(500); ok('approved', (await status()) === 'approved');
-  await tap('Send a price quote'); ok('quote needs a price', await grey('Check and send')); await type('Price for this buyer', '530'); await tap('7 days').catch(() => {}); await tap('Check and send'); ok('shows the amount before sending', await sees('42,40,000')); await fits('quote'); await twice('Send quote'); ok('quote saved', (await deals()).at(-1).quote?.pricePerKg === 530);
-  await tap('Price agreed by phone? Book it'); await fits('booking');
-  ok('selling price is compulsory', await grey('Book').catch(async () => grey('Book 8 tons')));
-  await type('You sell at', '530');
-  for (const v of ['', '0']) { await type('You buy at', v); ok(`buying price "${v}" refused`, await p.getByRole('button', { name: /^Book/ }).last().getAttribute('aria-disabled') === 'true'); }
-  await type('You buy at', '500'); await type('Quantity', '11'); await tap('Book 11 tons'); await sleep(500); ok('more than the lot refused', (await status()) === 'approved');
-  await type('Quantity', '8'); await type('GST on goods', '101'); await tap('Book 8 tons'); await sleep(500); ok('GST above 100 refused', (await status()) === 'approved');
-  await type('GST on goods', '5');
-  await p.getByRole('button', { name: 'Other', exact: true }).first().click(); await sleep(200); ok('other terms need days', await grey('Book 8 tons')); await type('Days after delivery', '181'); ok('181 days refused', await grey('Book 8 tons')); await type('Days after delivery', '45'); ok('45 days fine', !(await grey('Book 8 tons')));
+  ok('no quote is offered where nobody could receive it', !(await button('Send a price quote').count()));
+  ok('selling price is compulsory', await grey('Lock the deal')); await type('You sell at', '530');
+  for (const v of ['', '0']) { await type('You buy at', v); ok(`buying price "${v}" refused`, await grey('Lock the deal')); }
+  await type('You buy at', '500'); await tap('Change GST and payment terms'); await fits('terms'); await type('GST on goods', '101'); await tap('Lock the deal'); await sleep(500); ok('GST above 100 refused', (await status()) === 'approved'); await type('GST on goods', '5');
+  await p.getByRole('button', { name: 'Other', exact: true }).first().click(); await sleep(200); ok('other terms need days', await grey('Lock the deal')); await type('Days after delivery', '181'); ok('181 days refused', await grey('Lock the deal')); await type('Days after delivery', '45'); ok('45 days fine', !(await grey('Lock the deal')));
   await p.getByRole('button', { name: 'Advance', exact: true }).first().click(); await sleep(150);
   await type('You sell at', '490'); ok('warns about a loss', await sees('You lose')); await type('You sell at', '530'); ok('earning shown', await sees('2,40,000'));
-  await twice('Book 8 tons'); await sleep(400); let d = (await deals()).at(-1).deal; ok('booked once', (await deals()).filter((m) => m.status === 'booked').length === 1 && d.payments.length === 0, JSON.stringify(d));
+  await twice('Lock the deal'); await sleep(400); let d = (await deals()).at(-1).deal; ok('booked once', (await deals()).filter((m) => m.status === 'booked').length === 1 && d.payments.length === 0, JSON.stringify(d));
   await restart(); await openDeal('Running'); await fits('deal');
   ok('8 tons at 500 and 530 with 5% GST: 44,52,000 in, 42,00,000 out, 2,40,000 earned', await sees('₹44,52,000') && await sees('₹42,00,000') && await sees('₹2,40,000'), (await words()).slice(-900));
   ok('warns that the advance is unpaid', await sees("hasn't paid in full"));
@@ -327,11 +337,10 @@ await part('whole deal as trader', async () => {
 await part('whole deal as broker', async () => {
   await phone(stocked); await tab('Home'); await tap('Your account'); await fits('account');
   await type('Your usual brokerage', '1.5'); await tap('Save my brokerage'); await sleep(500); await close();
-  await toBooking(); await openDeal(); await twice("Buyer doesn't need a sample"); ok('sample skipped', (await status()) === 'approved');
-  await tap('Price agreed by phone? Book it'); await choose('Broker').catch(() => p.getByText('Broker', { exact: true }).last().click()); await sleep(200);
+  await toBooking(); await openDeal(); await tap('Change GST and payment terms'); await choose('Broker').catch(() => p.getByText('Broker', { exact: true }).last().click()); await sleep(200);
   ok('usual brokerage filled in on both sides', (await valueOf('From buyer')) === '1.5' && (await valueOf('From supplier')) === '1.5');
   await type('Deal price for both sides', '505'); await type('From buyer', '1'); await type('From supplier', '1'); await type('GST on your brokerage', '18'); await fits('broker booking');
-  ok('earns one rupee from each side', await sees('16,000')); await tap('Book 8 tons'); await sleep(700);
+  ok('earns one rupee from each side', await sees('16,000')); await tap('Lock the deal'); await sleep(700);
   const d = (await deals()).at(-1).deal; ok('booked as broker', d.mode === 'broker' && d.buyPricePerKg === 505 && d.sellPricePerKg === 505, JSON.stringify(d));
   await openDeal('Running'); ok('8 tons at 505, ₹1 each side, 18% on brokerage', await sees('₹42,51,440') && await sees('₹42,32,560') && await sees('₹16,000'), (await words()).slice(-900));
   await tap('Cancel match'); await tap('Cancel match'); await sleep(600); ok('booked deal can be cancelled before anything moves', (await status()) === 'cancelled');
@@ -375,7 +384,7 @@ await part('small old phone', async () => {
   await phone(stocked, { width: 320, height: 568 }); await toBooking();
   for (const t of ['Home', 'Supply', 'Demand', 'Deals', 'Parties']) { await tab(t); await fits(`${t} at 320`); }
   await tab('Home'); await tap('Add supply'); await fits('supply form at 320'); await tap('Shree Supplier'); await tap('98%'); await type('Asking price', '500'); await tap('Add supply'); await sleep(600); ok('can still save', (await lots()).length === 3);
-  await openDeal(); await tap("Buyer doesn't need a sample"); await sleep(400); await tap('Price agreed by phone? Book it'); await type('You sell at', '99999.99'); await fits('booking at 320');
+  await openDeal(); await type('You sell at', '99999.99'); await tap('Change GST and payment terms'); await fits('booking at 320');
 });
 
 await part('sample book, all four people', async () => {

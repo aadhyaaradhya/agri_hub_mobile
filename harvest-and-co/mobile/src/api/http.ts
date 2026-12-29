@@ -94,6 +94,8 @@ export function httpApi(baseUrl: string): Api {
     candidates: (inquiryId) => call('GET', `/inquiries/${inquiryId}/candidates`),
     brokerMatches: () => call('GET', '/matches'),
     buyerMatches: () => call('GET', '/matches'),
+    buyersFor: (id) => call('GET', `/offers/${id}/buyers`),
+    setPrices: (id, body) => call('PUT', `/matches/${id}/prices`, body),
     addMatch: (body) => call('POST', '/matches', body),
     samples: () => call('GET', '/samples'),
     askForSample: (offerId) => call('POST', `/offers/${offerId}/sample`),

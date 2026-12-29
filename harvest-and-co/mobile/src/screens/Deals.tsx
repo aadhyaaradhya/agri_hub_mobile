@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
-import { api, isSample, type BrokerDeal, type BrokerMatch, type BuyerMatch, type DealMode, type Payment, type Person, type Quote, type Sale, type Side, type Terms } from '../api';
+import { api, isSample, type BrokerDeal, type BrokerMatch, type BuyerMatch, type DealMode, type Payment, type Person, type Prices, type Product, type Quote, type Sale, type Side, type Terms } from '../api';
 import { sums } from '../deal';
 import { day, due, gradeText, indiaDate, KG_PER_TON, quantityText, roughly, rupees, usualGst } from '../format';
 import { useSession } from '../session';
@@ -42,8 +42,8 @@ export function dealStep(m: BrokerMatch): { text: string; mine: boolean } {
 }
 
 export function quoteStep(q: Quote | null): { text: string; mine: boolean } {
-  if (!q) return { text: 'Agree the price', mine: true };
-  if (q.status === 'accepted') return { text: `Buyer accepted ${rupees(q.pricePerKg)}. Book the deal`, mine: true };
+  if (!q) return { text: 'Agree the prices', mine: true };
+  if (q.status === 'accepted') return { text: `Buyer accepted ${rupees(q.pricePerKg)}. Lock the deal`, mine: true };
   if (q.status === 'declined') return { text: `Buyer declined ${rupees(q.pricePerKg)}`, mine: true };
   if (q.status === 'callme') return { text: 'Buyer wants a call about the price', mine: true };
   return expired(q) ? { text: 'Your quote expired', mine: true } : { text: `Waiting for an answer to ${rupees(q.pricePerKg)}`, mine: false };
@@ -113,67 +113,106 @@ function TermsPicker({ label, value, onChange }: { label: string; value: Terms; 
   );
 }
 
-export function BookForm({ match, free }: { match: BrokerMatch; free: number }) {
+/**
+ * Where a trader makes the deal: what you pay the supplier, what the buyer pays you, and your margin between them.
+ * Both prices can change as often as the bargaining needs. Locking the deal fixes them.
+ * With `create` the match is only made when something is saved.
+ */
+export function DealForm({ match, create, supplier, buyer, asked, quantityKg, product, free, need, done }: {
+  match?: BrokerMatch; create?: (body: Prices & { quantityKg: number }) => Promise<{ id: string }>; supplier: string; buyer: string;
+  asked: number; quantityKg: number; product: Product; free: number; need: number; done?: () => void;
+}) {
   const { me } = useSession();
-  const { busy, error, run } = useAction();
-  const agreed = match.quote?.status === 'accepted' ? match.quote : null;
+  const { busy, error, run } = useAction(done);
+  const made = useRef(match?.id ?? null);
+  const agreed = match?.quote?.status === 'accepted' ? match.quote : null;
   const [mode, setMode] = useState<DealMode>(agreed ? (agreed.brokeragePerKg ? 'broker' : 'trader') : me?.dealMode ?? 'trader');
-  const [tons, setTons] = useState(String(match.quantityKg / KG_PER_TON));
-  const [buy, setBuy] = useState(String(match.pricePerKg));
-  const [sell, setSell] = useState(agreed ? String(agreed.pricePerKg) : '');
+  const [tons, setTons] = useState(String((agreed?.quantityKg ?? quantityKg) / KG_PER_TON));
+  const [buy, setBuy] = useState(String(match?.buyPricePerKg ?? asked));
+  const [sell, setSell] = useState(agreed ? String(agreed.pricePerKg) : match?.sellPricePerKg ? String(match.sellPricePerKg) : '');
   const [fromBuyer, setFromBuyer] = useState(agreed ? String(agreed.brokeragePerKg) : String(me?.brokeragePerKg ?? 1));
   const [fromSupplier, setFromSupplier] = useState(String(me?.brokeragePerKg ?? 1));
-  const [gst, setGst] = useState(String(usualGst[match.grade.product]));
+  const [gst, setGst] = useState(String(usualGst[product]));
   const [brokerageGst, setBrokerageGst] = useState('');
   const [buyerTerms, setBuyerTerms] = useState<Terms>({ kind: 'delivery', days: 0 });
   const [supplierTerms, setSupplierTerms] = useState<Terms>({ kind: 'delivery', days: 0 });
+  const [more, setMore] = useState(false);
 
   const broker = mode === 'broker';
+  const kg = agreed?.quantityKg ?? Math.round(Number(tons || 0) * KG_PER_TON);
+  const tooMuch = kg > Math.min(free, need);
   const booking = {
-    quantityKg: agreed?.quantityKg ?? Math.round(Number(tons || 0) * KG_PER_TON), mode,
+    quantityKg: kg, mode,
     buyPricePerKg: Number((broker ? sell : buy) || 0), sellPricePerKg: Number(sell || 0),
     buyerBrokeragePerKg: broker ? Number(fromBuyer || 0) : 0, supplierBrokeragePerKg: broker ? Number(fromSupplier || 0) : 0,
     gstPercent: Number(gst || 0), brokerageGstPercent: broker ? Number(brokerageGst || 0) : 0, buyerTerms, supplierTerms,
   };
   const result = sums(booking);
-  const priced = booking.quantityKg > 0 && booking.buyPricePerKg > 0 && booking.sellPricePerKg > 0;
+  const priced = kg > 0 && booking.buyPricePerKg > 0 && booking.sellPricePerKg > 0;
   const termsReady = [buyerTerms, supplierTerms].every((t) => t.kind !== 'days' || (t.days >= 1 && t.days <= 180));
+  const margin = kg ? result.earning / kg : 0;
+  const missing = [!kg && 'quantity', !booking.buyPricePerKg && !broker && 'your buying price', !booking.sellPricePerKg && (broker ? 'deal price' : 'your selling price'), !termsReady && 'days for payment'].filter(Boolean);
+  const prices = { quantityKg: kg, buyPricePerKg: booking.buyPricePerKg || null, sellPricePerKg: booking.sellPricePerKg || null };
+
+  /** Makes the match the first time, and after that only updates it. */
+  const keep = async () => {
+    if (made.current) await api.setPrices(made.current, prices);
+    else made.current = (await create!(prices)).id;
+    return made.current;
+  };
 
   return (
-    <View style={{ gap: 18 }}>
-      <View style={{ gap: 8 }}>
-        <T size={15} weight="medium" tone={color.inkSoft}>In this deal you are a</T>
-        <Segments value={mode} onChange={setMode} options={agreed?.brokeragePerKg ? modes.slice(1) : modes} />
-        <T size={16} tone={color.inkSoft}>{modeHint[mode]}</T>
-      </View>
+    <View style={{ gap: 16 }}>
       {agreed ? <View><Fact label="Quantity" value={quantityText(agreed.quantityKg)} /><Fact label="Price the buyer accepted" value={`${rupees(agreed.pricePerKg)} per kg`} /></View>
-        : <Field label="Quantity" suffix="tons" keyboardType="decimal-pad" value={tons} onChangeText={(t) => setTons(decimalText(t, 3))} maxLength={9} hint={`${quantityText(free)} of this lot is free`} />}
-      {!broker && <Field label="You buy at" prefix="₹" suffix="per kg" keyboardType="decimal-pad" value={buy} onChangeText={(t) => setBuy(decimalText(t, 2))} maxLength={8} hint={`${match.supplierCompany} never sees this in the app`} />}
-      {!agreed && <Field label={broker ? 'Deal price for both sides' : 'You sell at'} prefix="₹" suffix="per kg" keyboardType="decimal-pad" value={sell} onChangeText={(t) => setSell(decimalText(t, 2))} maxLength={8} hint="The price you agreed by phone. The buyer's app won't show it." />}
+        : <Field label="Quantity" suffix="tons" keyboardType="decimal-pad" value={tons} onChangeText={(t) => setTons(decimalText(t, 3))} maxLength={9}
+            hint={tooMuch ? `Too much. ${quantityText(free)} of the lot is free, and the buyer needs ${quantityText(need)}` : `${quantityText(free)} of the lot is free, the buyer needs ${quantityText(need)}`} hintTone={tooMuch ? color.danger : color.inkSoft} />}
+      {!broker && <Field label="You buy at" prefix="₹" suffix="per kg" keyboardType="decimal-pad" value={buy} onChangeText={(t) => setBuy(decimalText(t, 2))} maxLength={8} hint={`What you pay ${supplier}. Their price: ${rupees(asked)}`} />}
+      {!agreed && <Field label={broker ? 'Deal price for both sides' : 'You sell at'} prefix="₹" suffix="per kg" keyboardType="decimal-pad" value={sell} onChangeText={(t) => setSell(decimalText(t, 2))} maxLength={8} hint={broker ? 'The one price both sides agreed.' : `What ${buyer} pays you`} />}
       {broker && (
         <View style={{ flexDirection: 'row', gap: 10 }}>
           {!agreed && <Field label="From buyer" prefix="₹" suffix="/kg" keyboardType="decimal-pad" value={fromBuyer} onChangeText={(t) => setFromBuyer(decimalText(t, 2))} maxLength={6} style={{ flex: 1 }} />}
           <Field label="From supplier" prefix="₹" suffix="/kg" keyboardType="decimal-pad" value={fromSupplier} onChangeText={(t) => setFromSupplier(decimalText(t, 2))} maxLength={6} style={{ flex: 1 }} />
         </View>
       )}
-      <Field label="GST on goods" suffix="%" keyboardType="decimal-pad" value={gst} onChangeText={(t) => setGst(decimalText(t, 2))} maxLength={5}
-        hint={match.grade.product === 'seed' ? 'Seed has been exempt since 1 November 2026' : match.grade.product === 'khakha' || match.grade.product === 'chit' ? `Check the rate for ${match.grade.product} with your CA` : 'Husk and powder are at 5%'} />
-      {broker && <Field label="GST on your brokerage" suffix="%" keyboardType="decimal-pad" value={brokerageGst} onChangeText={(t) => setBrokerageGst(decimalText(t, 2))} maxLength={5} hint="Brokerage is a service, usually at 18%. Confirm with your CA, then enter it." />}
-      <TermsPicker label="Buyer pays you" value={buyerTerms} onChange={setBuyerTerms} />
-      <TermsPicker label="You pay the supplier" value={supplierTerms} onChange={setSupplierTerms} />
       {priced && (
         <View style={styles.result}>
-          <Line label="Buyer pays you" value={rupees(result.buyerTotal)} />
-          <Line label="You pay the supplier" value={rupees(result.supplierTotal)} />
+          <T size={16} tone={color.onPeacock}>{result.earning < 0 ? 'You lose' : broker ? 'Your brokerage' : 'Your margin'}</T>
+          <T size={36} weight="heavy" tone={result.earning < 0 ? '#FF8DB5' : '#FFC44D'}>{rupees(Math.abs(result.earning))}</T>
+          <T size={16} tone={color.onPeacock}>{`${rupees(Math.abs(margin))} per kg, before tax and other costs`}</T>
           <View style={{ marginTop: 8 }}>
-            <T size={16} tone={color.onPeacock}>{result.earning < 0 ? 'You lose' : 'You earn'}</T>
-            <T size={40} weight="heavy" tone={result.earning < 0 ? '#FF8DB5' : '#FFC44D'}>{rupees(Math.abs(result.earning))}</T>
-            <T size={15} tone={color.onPeacockSoft}>Before tax and other costs</T>
+            <Line label={`Buyer pays you, with ${booking.gstPercent}% GST`} value={rupees(result.buyerTotal)} />
+            <Line label="You pay the supplier" value={rupees(result.supplierTotal)} />
           </View>
         </View>
       )}
+      {!broker && <T size={15} tone={color.inkSoft}>Only you see both prices. The supplier and the buyer never see each other's.</T>}
+
+      <Press onPress={() => setMore(!more)} accessibilityLabel={more ? 'Hide GST and payment terms' : 'Change GST and payment terms'} style={styles.panel}>
+        <T size={16} weight="semibold">GST and payment terms</T>
+        <T size={16} tone={color.inkSoft}>{`${booking.gstPercent}% GST. Buyer pays ${termsText(buyerTerms)}, you pay ${termsText(supplierTerms)}.`}</T>
+        <T size={16} weight="semibold" tone={color.peacock}>{more ? 'Hide' : 'Change'}</T>
+      </Press>
+      {more && (
+        <>
+          <Field label="GST on goods" suffix="%" keyboardType="decimal-pad" value={gst} onChangeText={(t) => setGst(decimalText(t, 2))} maxLength={5}
+            hint={product === 'seed' ? 'Seed has been exempt since 1 November 2026' : product === 'khakha' || product === 'chit' ? `Check the rate for ${product} with your CA` : 'Husk and powder are at 5%'} />
+          <TermsPicker label="Buyer pays you" value={buyerTerms} onChange={setBuyerTerms} />
+          <TermsPicker label="You pay the supplier" value={supplierTerms} onChange={setSupplierTerms} />
+          <View style={{ gap: 8 }}>
+            <T size={15} weight="medium" tone={color.inkSoft}>In this deal you are a</T>
+            <Segments value={mode} onChange={setMode} options={agreed?.brokeragePerKg ? modes.slice(1) : modes} />
+            <T size={16} tone={color.inkSoft}>{modeHint[mode]}</T>
+          </View>
+          {broker && <Field label="GST on your brokerage" suffix="%" keyboardType="decimal-pad" value={brokerageGst} onChangeText={(t) => setBrokerageGst(decimalText(t, 2))} maxLength={5} hint="Brokerage is a service, usually at 18%. Confirm with your CA, then enter it." />}
+        </>
+      )}
+
       <ErrorText>{error}</ErrorText>
-      <Button label={priced ? `Book ${quantityText(booking.quantityKg)}` : 'Book'} busy={!!busy} disabled={!priced || !termsReady} onPress={() => run('book', () => api.book(match.id, booking), `${quantityText(booking.quantityKg)} booked`)} />
+      {missing.length > 0 && <T size={15} tone={color.inkSoft}>{`To lock the deal, still needed: ${missing.join(', ')}`}</T>}
+      <Button label={priced && result.earning < 0 ? 'Lock the deal at a loss' : 'Lock the deal'} busy={busy === 'lock'} disabled={!priced || !termsReady || tooMuch || !!busy}
+        onPress={() => run('lock', async () => { const id = await keep(); await api.book(id, booking); }, `Deal locked: ${quantityText(kg)}`)} />
+      {!agreed && <Button look="quiet" label="Save, not final yet" busy={busy === 'save'} disabled={!kg || tooMuch || !!busy} onPress={() => run('save', keep, 'Prices saved')} />}
+      <T size={15} tone={color.inkSoft}>Locking fixes both prices. Until then, change them as often as you like.</T>
     </View>
   );
 }

@@ -89,7 +89,7 @@ function SheetBody({ sheet, close, toMatches, open }: { sheet: Open; close: () =
     case 'addPerson': return <AddPerson close={close} />;
     case 'account': return <Account close={close} openAdmin={() => open({ kind: 'admin' })} />;
     case 'admin': return <AdminSheet />;
-    case 'offer': return <OfferSheet offer={sheet.offer} close={close} />;
+    case 'offer': return <OfferSheet offer={sheet.offer} close={close} toMatches={toMatches} />;
     case 'inquiry': return <InquirySheet inquiry={sheet.inquiry} close={close} toMatches={toMatches} />;
     case 'person': return <PersonSheet person={sheet.person} close={close} />;
     case 'messages': return <MessagesSheet />;

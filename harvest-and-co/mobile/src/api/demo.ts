@@ -4,7 +4,7 @@ import { demoMessages, say, takeAnswer } from './demoMessages';
 import { demoRates, putRates, takeRates } from './demoRates';
 import { chooseBook, chosenBook, clearSample, loadLocal, saveLocal, type Book } from './device';
 import * as rules from './rules';
-import type { Api, Booking, Contact, BrokerMatch, BuyerMatch, Grade, GradeTotal, Inquiry, MatchStatus, Me, Offer, Payment, Person, Product, Quote, Sample } from './types';
+import type { Api, Booking, Contact, BrokerMatch, BuyerMatch, Grade, GradeTotal, Inquiry, MatchStatus, Me, Offer, Payment, Person, Product, Quote, Sample, Wanted } from './types';
 
 /**
  * The app without a server. It holds one of two books: the sample, for trying things out, or the person's own.
@@ -64,7 +64,7 @@ const samples: Sample[] = [
   { id: 's2', offerId: offers[1].id, status: 'requested', code: 'R4HD', supplierCourier: null, requestedAt: hoursAgo(1) },
 ];
 
-type StoredMatch = { id: string; offerId: string; inquiryId: string; quantityKg: number; status: MatchStatus; courier: string | null; feedback: string | null; createdAt: string; sentAt: string | null; quote?: Quote | null; deal?: StoredDeal | null };
+type StoredMatch = { id: string; offerId: string; inquiryId: string; quantityKg: number; status: MatchStatus; courier: string | null; feedback: string | null; createdAt: string; sentAt: string | null; quote?: Quote | null; deal?: StoredDeal | null; buyPricePerKg?: number | null; sellPricePerKg?: number | null };
 type StoredDeal = Omit<Booking, 'quantityKg'> & { bookedOn: string; dispatchedOn: string | null; deliveredOn: string | null; transport: string | null; payments: Payment[] };
 const matches: StoredMatch[] = [
   { id: 'm1', offerId: offers[0].id, inquiryId: inquiries[0].id, quantityKg: 5_000, status: 'samplesent', courier: 'By hand', feedback: null, createdAt: hoursAgo(26), sentAt: hoursAgo(4),
@@ -186,7 +186,7 @@ function wellFormed(s: Snapshot): boolean {
     && s.offers.every((o) => person(o.supplierId) && gradeOk(o.grade) && amount(o.quantityKg) && amount(o.askingPricePerKg) && amount(o.bookedKg) && (o.negotiatedPricePerKg === null || amount(o.negotiatedPricePerKg)) && filled(o.supplierCompany) && typeof o.open === 'boolean' && maybe(o.note) && date(o.createdAt))
     && s.inquiries.every((i) => person(i.buyerId) && gradeOk(i.grade) && amount(i.quantityKg) && amount(i.bookedKg) && filled(i.buyerCompany) && typeof i.open === 'boolean' && maybe(i.note) && date(i.createdAt))
     && s.samples.every((x) => filled(x.id) && lot(x.offerId) && ['requested', 'sent', 'received'].includes(x.status) && filled(x.code) && date(x.requestedAt))
-    && s.matches.every((m) => lot(m.offerId) && wish(m.inquiryId) && ['matched', 'samplesent', 'approved', 'rejected', 'booked', 'cancelled'].includes(m.status) && amount(m.quantityKg) && date(m.createdAt) && (m.sentAt === null || date(m.sentAt)) && maybe(m.courier) && maybe(m.feedback)
+    && s.matches.every((m) => lot(m.offerId) && wish(m.inquiryId) && ['matched', 'samplesent', 'approved', 'rejected', 'booked', 'cancelled'].includes(m.status) && amount(m.quantityKg) && [m.buyPricePerKg, m.sellPricePerKg].every((x) => x === undefined || x === null || amount(x)) && date(m.createdAt) && (m.sentAt === null || date(m.sentAt)) && maybe(m.courier) && maybe(m.feedback)
       && (m.deal ? dealOk(m.deal) : m.status !== 'booked') && (!m.quote || (amount(m.quote.pricePerKg) && amount(m.quote.brokeragePerKg) && amount(m.quote.total) && date(m.quote.validUntil))))
     && s.messages.every((m) => [m.id, m.text, m.to].every(text) && Array.isArray(m.buttons) && Array.isArray(m.keys) && date(m.createdAt))
     && s.rates.sources.every((x) => filled(x.id) && filled(x.name)) && s.rates.reports.every((r) => filled(r.id) && amount(r.pricePerKg))
@@ -263,7 +263,8 @@ const checks: { [K in keyof Api]?: (...a: Parameters<Api[K]>) => rules.Problem }
   setNegotiatedPrice: (offerId, price) => (!byId(offers, offerId) ? NONE : price === null ? null : rules.price(price)),
   closeOffer: (offerId) => (byId(offers, offerId) ? null : NONE),
   closeInquiry: (inquiryId) => (byId(inquiries, inquiryId) ? null : NONE),
-  addMatch: (b) => rules.pair(byId(offers, b.offerId), byId(inquiries, b.inquiryId), matches.some((m) => m.offerId === b.offerId && m.inquiryId === b.inquiryId && unbooked(m)), b.acceptLowerGrade) ?? rules.quantity(b.quantityKg),
+  addMatch: (b) => rules.pair(byId(offers, b.offerId), byId(inquiries, b.inquiryId), matches.some((m) => m.offerId === b.offerId && m.inquiryId === b.inquiryId && unbooked(m)), b.acceptLowerGrade) ?? rules.quantity(b.quantityKg) ?? rules.prices(b),
+  setPrices: (matchId, b) => rules.unbooked(byId(matches, matchId)) ?? rules.quantity(b.quantityKg) ?? rules.prices(b),
   askForSample: (offerId) => (!byId(offers, offerId)?.open ? NONE : samples.some((x) => x.offerId === offerId) ? 'You already asked for a sample of this lot.' : null),
   markSampleSent: (sampleId, courier) => { const x = byId(samples, sampleId); return !x ? NONE : x.status !== 'requested' ? 'This sample is already marked as sent.' : rules.note(courier); },
   markSampleReceived: (sampleId) => (byId(samples, sampleId) ? null : NONE),
@@ -272,7 +273,7 @@ const checks: { [K in keyof Api]?: (...a: Parameters<Api[K]>) => rules.Problem }
   answerSample: (matchId, _approve, feedback) => rules.step(byId(matches, matchId), 'samplesent') ?? rules.note(feedback, 500),
   sendQuote: (matchId, q) => rules.step(byId(matches, matchId), null) ?? rules.quote(matchOf(matchId), q),
   answerQuote: (matchId) => { const m = byId(matches, matchId); return !m?.quote ? NONE : m.status === 'booked' || ended(m) || m.quote.status === 'accepted' || m.quote.status === 'declined' ? 'This quote is no longer open.' : null; },
-  book: (matchId, b) => rules.step(byId(matches, matchId), 'approved') ?? rules.quantity(b.quantityKg) ?? rules.booking(matchOf(matchId), b),
+  book: (matchId, b) => rules.unbooked(byId(matches, matchId)) ?? rules.quantity(b.quantityKg) ?? rules.booking(matchOf(matchId), b),
   dispatch: (matchId, d) => rules.step(byId(matches, matchId), 'booked') ?? rules.dispatch(matchOf(matchId), d),
   markDelivered: (matchId) => rules.step(byId(matches, matchId), 'booked') ?? (matchOf(matchId).deal!.dispatchedOn ? null : 'Mark it as dispatched first.'),
   addPayment: (matchId, p) => rules.step(byId(matches, matchId), 'booked') ?? rules.payment(matchOf(matchId), p),
@@ -412,6 +413,14 @@ function memoryApi(): Api {
         .map((o) => { const reason = shortfall(o.grade, wanted); return { offer: o as Offer, leftKg: left(o), fits: !reason, reason }; })
         .sort((a, b) => Number(b.fits) - Number(a.fits) || gap(a.offer as StoredOffer) - gap(b.offer as StoredOffer) || price(a.offer as StoredOffer) - price(b.offer as StoredOffer)));
     },
+    buyersFor(offerId) {
+      const { grade: have, supplierId } = offers.find((o) => o.id === offerId)!;
+      const gap = (w: Wanted) => Math.abs((w.inquiry.grade.purity ?? 0) - (have.purity ?? 0));
+      return wait(inquiries
+        .filter((i) => i.open && i.quantityKg > i.bookedKg && i.buyerId !== supplierId && i.grade.product === have.product && !matches.some((m) => m.offerId === offerId && m.inquiryId === i.id && unbooked(m)))
+        .map((i): Wanted => { const reason = shortfall(have, i.grade); return { inquiry: i, leftKg: i.quantityKg - i.bookedKg, fits: !reason, reason }; })
+        .sort((a, b) => Number(b.fits) - Number(a.fits) || gap(a) - gap(b)));
+    },
     brokerMatches: () => wait(newestFirst(matches).map((m): BrokerMatch => {
       const o = offers.find((x) => x.id === m.offerId)!;
       const i = inquiries.find((x) => x.id === m.inquiryId)!;
@@ -421,10 +430,18 @@ function memoryApi(): Api {
       quote: m.quote ?? null, deal: buyerDeal(m), id: m.id, inquiryId: m.inquiryId, quantityKg: m.quantityKg, status: m.status, courier: m.courier, feedback: m.feedback, sentAt: m.sentAt ?? m.createdAt,
       grade: offers.find((o) => o.id === m.offerId)!.grade, code: m.sentAt ? samples.find((x) => x.offerId === m.offerId)!.code! : null,
     }))),
-    async addMatch({ offerId, inquiryId, quantityKg }) {
+    async addMatch({ offerId, inquiryId, quantityKg, buyPricePerKg = null, sellPricePerKg = null }) {
       await wait(null);
       checkQuantity(offerId, inquiryId, quantityKg);
-      matches.push({ id: id(), offerId, inquiryId, quantityKg, status: 'matched', courier: null, feedback: null, createdAt: new Date().toISOString(), sentAt: null });
+      const added = { id: id(), offerId, inquiryId, quantityKg, status: 'matched' as const, courier: null, feedback: null, createdAt: new Date().toISOString(), sentAt: null, buyPricePerKg, sellPricePerKg };
+      matches.push(added);
+      return { id: added.id };
+    },
+    async setPrices(matchId, { quantityKg, buyPricePerKg, sellPricePerKg }) {
+      await wait(null);
+      const m = matchOf(matchId);
+      checkQuantity(m.offerId, m.inquiryId, quantityKg);
+      Object.assign(m, { quantityKg, buyPricePerKg, sellPricePerKg });
     },
     samples: () => wait(isBroker() ? [...samples] : samples.flatMap((x) => {
       const o = offers.find((y) => y.id === x.offerId)!;

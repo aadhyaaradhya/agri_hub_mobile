@@ -1,30 +1,39 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { api, type BrokerMatch, type BuyerMatch, type Candidate, type Inquiry, type MatchStatus, type Sample } from '../api';
-import { ago, gradeText, KG_PER_TON, quantityText, rupees } from '../format';
+import { api, type BrokerMatch, type BuyerMatch, type Inquiry, type Grade, type Offer, isDemo, isSample, type MatchStatus, type Sample } from '../api';
+import { ago, gradeText, quantityText, rupees } from '../format';
 import { useSession } from '../session';
 import { color } from '../theme';
 import { Button, ErrorText, Field, Press, T } from '../ui/basics';
 import { Icon } from '../ui/icons';
-import { BookForm, buyerLine, BuyerDealFacts, BuyerQuote, DealBody, dealStep, QuoteForm, quoteStep } from './Deals';
+import { buyerLine, BuyerDealFacts, BuyerQuote, DealBody, DealForm, dealStep, QuoteForm, quoteStep } from './Deals';
 import { DealMessages } from './WhatsApp';
-import { decimalText, Fact, useAction } from './shared';
+import { Fact, useAction } from './shared';
 
 const steps: { status: MatchStatus; label: string }[] = [
-  { status: 'matched', label: 'Matched' }, { status: 'samplesent', label: 'Sample sent' }, { status: 'approved', label: 'Approved' }, { status: 'booked', label: 'Booked' },
+  { status: 'matched', label: 'Matched' }, { status: 'samplesent', label: 'Sample sent' }, { status: 'approved', label: 'Sample approved' }, { status: 'booked', label: 'Booked' },
 ];
 const stepOf = (m: { status: MatchStatus }) => steps.findIndex((s) => s.status === m.status);
+
+const priceStep = (m: BrokerMatch) => ({ text: m.buyPricePerKg && m.sellPricePerKg ? 'Lock the deal once both sides agree' : m.sellPricePerKg || m.buyPricePerKg ? 'Agree the other price' : 'Enter your prices', mine: true });
+/** The broker's two prices and what is between them. */
+function margin(m: BrokerMatch) {
+  const [buy, sell] = m.deal ? [m.deal.buyPricePerKg, m.deal.sellPricePerKg] : [m.buyPricePerKg, m.sellPricePerKg];
+  if (m.deal?.mode === 'broker' || (!buy && !sell)) return null;
+  const each = [buy && `Buy ${rupees(buy)}`, sell && `sell ${rupees(sell)}`].filter(Boolean).join(', ');
+  return buy && sell ? `${each}: ${rupees(Math.abs(sell - buy))} per kg ${sell < buy ? 'loss' : 'margin'}` : each;
+}
 
 /** The one thing the broker has to do, or wait for, next. */
 export function nextStep(m: BrokerMatch): { text: string; mine: boolean } {
   switch (m.status) {
     case 'matched':
-      if (!m.sample) return { text: 'Ask for a sample', mine: true };
+      if (!m.sample || m.sellPricePerKg) return priceStep(m);
       if (m.sample.status === 'requested') return { text: 'Waiting for the supplier to send a sample', mine: false };
       if (m.sample.status === 'sent') return { text: 'Sample on its way to you', mine: false };
       return { text: 'Send the sample to the buyer', mine: true };
-    case 'samplesent': return { text: 'Waiting for the buyer', mine: false };
-    case 'approved': return quoteStep(m.quote);
+    case 'samplesent': return { text: "Waiting for the buyer's answer on the sample", mine: false };
+    case 'approved': return m.quote ? quoteStep(m.quote) : priceStep(m);
     case 'booked': return dealStep(m);
     case 'rejected': return { text: 'Buyer rejected the sample', mine: false };
     case 'cancelled': return { text: 'Cancelled', mine: false };
@@ -47,6 +56,7 @@ export function MatchRow({ match, onPress }: { match: BrokerMatch; onPress: () =
         </View>
       </View>
       {at >= 0 && <View style={{ flexDirection: 'row', gap: 4 }}>{steps.map((s, i) => <View key={s.status} style={[styles.bar, i <= at && { backgroundColor: match.status === 'booked' ? color.good : color.peacock }]} />)}</View>}
+      {margin(match) && <T size={16}>{margin(match)}</T>}
       <T size={16} weight={next.mine ? 'semibold' : 'regular'} tone={next.mine ? color.peacock : color.inkSoft}>{next.text}</T>
     </Press>
   );
@@ -68,7 +78,7 @@ export function MatchSheet({ match: opened }: { match: BrokerMatch }) {
   const match = matches.find((m) => m.id === opened.id) ?? opened;
   const [courier, setCourier] = useState('');
   const [feedback, setFeedback] = useState('');
-  const [pricing, setPricing] = useState<'quote' | 'book' | null>(null);
+  const [pricing, setPricing] = useState<'quote' | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const { sample } = match;
   const offer = offers.find((o) => o.id === match.offerId);
@@ -77,6 +87,10 @@ export function MatchSheet({ match: opened }: { match: BrokerMatch }) {
   const at = stepOf(match);
   const moved = !!match.deal && (!!match.deal.dispatchedOn || match.deal.payments.length > 0);
   const accepted = match.quote?.status === 'accepted';
+  const open = at >= 0 && match.status !== 'booked';
+  const need = wish ? wish.quantityKg - wish.bookedKg : 0;
+  // On a phone without a server nobody would receive a quote.
+  const quotes = !isDemo || isSample() || !!match.quote;
 
   return (
     <>
@@ -89,16 +103,18 @@ export function MatchSheet({ match: opened }: { match: BrokerMatch }) {
         <Fact label="Asked for" value={gradeText(match.wantedGrade, true)} />
         {wish?.note ? <Fact label="Buyer's details" value={wish.note} /> : null}
         {offer?.note ? <Fact label="Supplier's details" value={offer.note} /> : null}
-        {match.status !== 'booked' && <Fact label="Supplier's price" value={`${rupees(match.pricePerKg)} per kg`} />}
         {match.quote ? <Fact label="Your quote" value={`${rupees(match.quote.pricePerKg)} per kg, ${{ sent: 'no answer yet', accepted: 'accepted', declined: 'declined', callme: 'wants a call' }[match.quote.status]}`} /> : null}
         {sample ? <Fact label="Sample code" value={sample.code!} /> : null}
         {match.courier ? <Fact label="Sent to buyer by" value={match.courier} /> : null}
         {match.feedback ? <Fact label="Buyer said" value={match.feedback} /> : null}
       </View>
 
-      {at >= 0 && match.status !== 'booked' && (
+      {open && <DealForm key={match.quote?.status} match={match} supplier={match.supplierCompany} buyer={match.buyerCompany} asked={match.pricePerKg} quantityKg={match.quantityKg} product={match.grade.product} free={left} need={need} />}
+
+      {open && <T size={20} weight="bold">{match.status === 'matched' && !sample ? 'Sample, if the buyer wants one' : 'Sample'}</T>}
+      {open && (match.status !== 'matched' || !!sample) && (
         <View style={{ gap: 8 }}>
-          {steps.map((s, i) => (
+          {steps.slice(0, 3).map((s, i) => (
             <View key={s.status} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <View style={[styles.dot, i <= at && { backgroundColor: color.good, borderColor: color.good }]}>{i <= at && <Icon name="check" size={15} tint={color.white} stroke={3} />}</View>
               <T size={17} weight={i === at ? 'semibold' : 'regular'} tone={i <= at ? color.ink : color.inkSoft}>{s.status === 'samplesent' && i <= at && !match.sampleSent ? 'No sample needed' : s.label}</T>
@@ -110,7 +126,7 @@ export function MatchSheet({ match: opened }: { match: BrokerMatch }) {
       <ErrorText>{error}</ErrorText>
 
       {match.status === 'matched' && !sample && (
-        <Button label="Ask supplier for a sample" busy={busy === 'ask'} disabled={!!busy} onPress={() => run('ask', () => api.askForSample(match.offerId), 'Sample asked for')} />
+        <Button look="quiet" label="Ask supplier for a sample" busy={busy === 'ask'} disabled={!!busy} onPress={() => run('ask', () => api.askForSample(match.offerId), 'Sample asked for')} />
       )}
       {match.status === 'matched' && sample && sample.status !== 'received' && (
         <>
@@ -124,7 +140,6 @@ export function MatchSheet({ match: opened }: { match: BrokerMatch }) {
           <Button label="Sample sent to buyer" busy={busy === 'send'} disabled={!!busy} onPress={() => run('send', () => api.sendSample(match.id, courier), 'Buyer can now see the sample')} />
         </>
       )}
-      {match.status === 'matched' && <Button look="quiet" label="Buyer doesn't need a sample" busy={busy === 'skip'} disabled={!!busy} onPress={() => run('skip', () => api.skipSample(match.id), 'Ready to book')} />}
 
       {match.status === 'samplesent' && (
         <>
@@ -133,13 +148,9 @@ export function MatchSheet({ match: opened }: { match: BrokerMatch }) {
         </>
       )}
 
-      {match.status === 'approved' && (accepted || pricing === 'book'
-        ? <BookForm key={match.quote?.status} match={match} free={left} />
-        : <Button look="quiet" label="Price agreed by phone? Book it" disabled={!!busy} onPress={() => setPricing('book')} />)}
-
-      {at >= 0 && match.status !== 'booked' && !accepted && pricing !== 'book' && (pricing === 'quote'
+      {open && quotes && !accepted && (pricing === 'quote'
         ? <QuoteForm match={match} done={() => setPricing(null)} />
-        : <Button look={match.status === 'approved' && !match.quote ? 'primary' : 'quiet'} label={match.quote ? 'Send a new quote' : 'Send a price quote'} disabled={!!busy} onPress={() => setPricing('quote')} />)}
+        : <Button look="quiet" label={match.quote ? 'Send a new quote' : 'Send a price quote'} disabled={!!busy} onPress={() => setPricing('quote')} />)}
 
       {match.status !== 'booked' && <DealMessages matchId={match.id} />}
 
@@ -168,46 +179,49 @@ function Answer({ busy, feedback, setFeedback, run, id }: { busy: string | null;
   );
 }
 
-/** Lots that could serve an inquiry, best first. The broker always makes the choice. */
-export function FindSupply({ inquiry, done }: { inquiry: Inquiry; done: () => void }) {
-  const { busy, error, run } = useAction(done);
-  const [found, setFound] = useState<Candidate[] | null>(null);
+type Choice = { id: string; offerId: string; inquiryId: string; name: string; supplier: string; buyer: string; grade: Grade; wanted: boolean; note: string | null; free: number; need: number; asked: number; fits: boolean; reason: string | null };
+
+/** The other side for a demand or a lot, best first, and then the prices. The trader always makes the choice. */
+export function FindDeal({ inquiry, offer, done }: { inquiry?: Inquiry; offer?: Offer; done: () => void }) {
+  const [found, setFound] = useState<Choice[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const [picked, setPicked] = useState<Candidate | null>(null);
-  const [tons, setTons] = useState('');
-  const need = inquiry.quantityKg - inquiry.bookedKg;
-  useEffect(() => { api.candidates(inquiry.id).then(setFound).catch((e: Error) => setFailed(e.message)); }, [inquiry.id]);
+  const [picked, setPicked] = useState<Choice | null>(null);
+  useEffect(() => {
+    const priceOf = (o: Offer) => o.negotiatedPricePerKg ?? o.askingPricePerKg;
+    const search = inquiry
+      ? api.candidates(inquiry.id).then((all) => all.map((c): Choice => ({ id: c.offer.id, offerId: c.offer.id, inquiryId: inquiry.id, name: c.offer.supplierCompany!, supplier: c.offer.supplierCompany!, buyer: inquiry.buyerCompany!, grade: c.offer.grade, wanted: false, note: c.offer.note ?? null, free: c.leftKg, need: inquiry.quantityKg - inquiry.bookedKg, asked: priceOf(c.offer), fits: c.fits, reason: c.reason })))
+      : api.buyersFor(offer!.id).then((all) => all.map((w): Choice => ({ id: w.inquiry.id, offerId: offer!.id, inquiryId: w.inquiry.id, name: w.inquiry.buyerCompany!, supplier: offer!.supplierCompany!, buyer: w.inquiry.buyerCompany!, grade: w.inquiry.grade, wanted: true, note: w.inquiry.note ?? null, free: offer!.quantityKg - offer!.bookedKg, need: w.leftKg, asked: priceOf(offer!), fits: w.fits, reason: w.reason })));
+    search.then(setFound).catch((e: Error) => setFailed(e.message));
+  }, [inquiry?.id, offer?.id]);
 
   if (failed) return <ErrorText>{failed}</ErrorText>;
   if (!found) return <ActivityIndicator color={color.peacock} />;
-  if (!found.length) return <T size={17} tone={color.inkSoft}>No other open lot of this type right now.</T>;
-  const kg = Math.round(Number(tons || 0) * KG_PER_TON);
+  if (!found.length) return <T size={17} tone={color.inkSoft}>{inquiry ? 'No other open lot of this type right now.' : 'No other open demand for this type right now.'}</T>;
   return (
     <>
       <View style={{ gap: 8 }}>
-        <T size={20} weight="bold">Choose a lot</T>
+        <T size={20} weight="bold">{inquiry ? 'Choose a lot' : 'Choose a buyer'}</T>
         {found.map((c) => {
-          const on = picked?.offer.id === c.offer.id;
+          const on = picked?.id === c.id;
           return (
-            <Press key={c.offer.id} give={0.985} accessibilityState={{ selected: on }} style={[styles.candidate, on && { borderColor: color.peacock, backgroundColor: color.white }]}
-              onPress={() => { setPicked(c); setTons(String(Math.min(need, c.leftKg) / KG_PER_TON)); }}>
+            <Press key={c.id} give={0.985} accessibilityState={{ selected: on }} style={[styles.candidate, on && { borderColor: color.peacock, backgroundColor: color.white }]} onPress={() => setPicked(c)}>
               <View style={{ flex: 1, minWidth: 0 }}>
-                <T size={18} weight="semibold" numberOfLines={1}>{c.offer.supplierCompany}</T>
-                <T size={16} tone={color.inkSoft}>{gradeText(c.offer.grade)}, {quantityText(c.leftKg)} free</T>
-                {c.offer.note ? <T size={15} tone={color.inkSoft}>{c.offer.note}</T> : null}
+                <T size={18} weight="semibold" numberOfLines={1}>{c.name}</T>
+                <T size={16} tone={color.inkSoft}>{gradeText(c.grade, c.wanted)}, {c.wanted ? `needs ${quantityText(c.need)}` : `${quantityText(c.free)} free`}</T>
+                {c.note ? <T size={15} tone={color.inkSoft}>{c.note}</T> : null}
                 {!c.fits && <T size={15} weight="medium" tone={color.danger}>{c.reason}</T>}
               </View>
-              <T size={18} weight="bold">{rupees(c.offer.negotiatedPricePerKg ?? c.offer.askingPricePerKg)}</T>
+              {!c.wanted && <T size={18} weight="bold">{rupees(c.asked)}</T>}
             </Press>
           );
         })}
       </View>
       {picked && (
         <>
-          <Field label="Quantity" suffix="tons" keyboardType="decimal-pad" value={tons} onChangeText={(t) => setTons(decimalText(t, 3))} maxLength={9} hint={`The buyer needs ${quantityText(need)}`} />
-          <ErrorText>{error}</ErrorText>
-          <Button label={picked.fits ? `Match ${quantityText(kg)}` : `Match ${quantityText(kg)} anyway`} busy={!!busy} disabled={!kg}
-            onPress={() => run('match', () => api.addMatch({ offerId: picked.offer.id, inquiryId: inquiry.id, quantityKg: kg, acceptLowerGrade: !picked.fits }), 'Matched')} />
+          <T size={20} weight="bold">Your prices</T>
+          {!picked.fits && <T size={16} tone={color.danger}>{picked.reason}. You can still go on if the buyer agrees.</T>}
+          <DealForm key={picked.id} supplier={picked.supplier} buyer={picked.buyer} asked={picked.asked} quantityKg={Math.min(picked.need, picked.free)} product={picked.grade.product} free={picked.free} need={picked.need} done={done}
+            create={(body) => api.addMatch({ offerId: picked.offerId, inquiryId: picked.inquiryId, acceptLowerGrade: !picked.fits, ...body })} />
         </>
       )}
     </>

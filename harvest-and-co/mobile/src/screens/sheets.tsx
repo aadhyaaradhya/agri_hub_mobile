@@ -11,7 +11,7 @@ import { blankCompany, CompanyFields, companyReady, StillNeeded } from '../ui/co
 import { Chip, GradePicker, gradeReady } from '../ui/grades';
 import { roleLabel } from '../ui/rows';
 import { Ledger, modeHint, modes } from './Deals';
-import { FindSupply } from './Matches';
+import { FindDeal } from './Matches';
 import { ContactFields, Invite, likelyLanguage } from './WhatsApp';
 import { decimalText, Fact, useAction } from './shared';
 
@@ -88,7 +88,8 @@ export function AddStock({ kind, close, edit, locked }: { kind: 'supply' | 'dema
 
 const alive = (m: { status: string }) => m.status !== 'rejected' && m.status !== 'cancelled';
 
-export function OfferSheet({ offer: opened, close }: { offer: Offer; close: () => void }) {
+export function OfferSheet({ offer: opened, close, toMatches }: { offer: Offer; close: () => void; toMatches: () => void }) {
+  const [finding, setFinding] = useState(false);
   const { me, offers, samples, matches } = useSession();
   const [editing, setEditing] = useState(false);
   const { busy, error, run } = useAction(close);
@@ -109,17 +110,20 @@ export function OfferSheet({ offer: opened, close }: { offer: Offer; close: () =
         <Fact label="Added" value={ago(offer.createdAt)} />
         {sample ? <Fact label={`Sample ${sample.code}`} value={{ requested: 'Asked for', sent: 'On its way to you', received: 'With you' }[sample.status]} /> : null}
       </View>
+      {finding ? <FindDeal offer={offer} done={() => { close(); toMatches(); }} /> : <>
+      {isBroker(me) && offer.open && offer.quantityKg > offer.bookedKg && <Button label="Find buyer" disabled={!!busy} onPress={() => setFinding(true)} />}
       {isBroker(me) && offer.open && <Button look="quiet" label="Edit this lot" disabled={!!busy} onPress={() => setEditing(true)} />}
       {isBroker(me) && offer.open && !sample && <Button look="quiet" label="Ask for a sample" busy={busy === 'ask'} disabled={!!busy} onPress={() => run('ask', () => api.askForSample(offer.id), 'Sample asked for')} />}
       {sample && sample.status !== 'received' && <Button look="quiet" label="I have the sample" busy={busy === 'got'} disabled={!!busy} onPress={() => run('got', () => api.markSampleReceived(sample.id), 'Sample received')} />}
       {isBroker(me) && offer.open && (
         <>
           <Field label="Negotiated price" prefix="₹" suffix="per kg" keyboardType="decimal-pad" value={price} onChangeText={(t) => setPrice(decimalText(t, 2))} maxLength={8} hint="Only you see this. The supplier still sees their asking price." />
-          <Button label="Save price" busy={busy === 'price'} disabled={!changed || !!busy} onPress={() => run('price', () => api.setNegotiatedPrice(offer.id, Number(price) || null), 'Price saved')} />
+          <Button look="quiet" label="Save price" busy={busy === 'price'} disabled={!changed || !!busy} onPress={() => run('price', () => api.setNegotiatedPrice(offer.id, Number(price) || null), 'Price saved')} />
         </>
       )}
       <ErrorText>{error}</ErrorText>
       {offer.open && <Button label="Close this lot" look="danger" busy={busy === 'close'} disabled={!!busy} onPress={() => run('close', () => api.closeOffer(offer.id), 'Lot closed')} />}
+      </>}
     </>
   );
 }
@@ -142,11 +146,11 @@ export function InquirySheet({ inquiry, close, toMatches }: { inquiry: Inquiry; 
         <Fact label="Asked" value={ago(inquiry.createdAt)} />
       </View>
       {isBroker(me) && inquiry.open && left > 0 && (finding
-        ? <FindSupply inquiry={inquiry} done={() => { close(); toMatches(); }} />
+        ? <FindDeal inquiry={inquiry} done={() => { close(); toMatches(); }} />
         : <Button label="Find supply" onPress={() => setFinding(true)} />)}
       {isBroker(me) && inquiry.open && !finding && <Button look="quiet" label="Edit this demand" disabled={!!busy} onPress={() => setEditing(true)} />}
       <ErrorText>{error}</ErrorText>
-      {inquiry.open && <Button label="Close this inquiry" look="danger" busy={busy === 'close'} disabled={!!busy} onPress={() => run('close', () => api.closeInquiry(inquiry.id), 'Inquiry closed')} />}
+      {inquiry.open && !finding && <Button label="Close this inquiry" look="danger" busy={busy === 'close'} disabled={!!busy} onPress={() => run('close', () => api.closeInquiry(inquiry.id), 'Inquiry closed')} />}
     </>
   );
 }

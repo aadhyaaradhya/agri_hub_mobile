@@ -46,22 +46,24 @@ appId: com.isabgolbroker.app
 - tapOn: ".*Real Buyer.*"
 - tapOn: "Find supply"
 - tapOn: ".*Real Supplier.*"
-- scrollUntilVisible: { element: "Match 10 tons" }
-- tapOn: "Match 10 tons"
-- extendedWaitUntil: { visible: "Matching", timeout: 20000 }
-- tapOn: ".*Real Buyer.*"
-- scrollUntilVisible: { element: "Buyer doesn.t need a sample" }
-- tapOn: "Buyer doesn.t need a sample"
-- scrollUntilVisible: { element: "Price agreed by phone. Book it" }
-- tapOn: "Price agreed by phone. Book it"
-- scrollUntilVisible: { element: "GST on goods" }
+- scrollUntilVisible: { element: "You sell at" }
 - tapOn: { text: "You sell at", index: 1 }
+- inputText: "520"
+- hideKeyboard
+- scrollUntilVisible: { element: "Save, not final yet" }
+- tapOn: "Save, not final yet"
+- extendedWaitUntil: { visible: "Matching", timeout: 20000 }
+- assertVisible: ".*Buy ₹500, sell ₹520.*"
+- tapOn: ".*Real Buyer.*"
+- scrollUntilVisible: { element: "You sell at" }
+- tapOn: { text: "You sell at", index: 1 }
+- eraseText: 8
 - inputText: "530"
 - hideKeyboard
-- scrollUntilVisible: { element: "Book 10 tons", timeout: 40000 }
+- scrollUntilVisible: { element: "Lock the deal", timeout: 40000 }
 - assertVisible: "₹3,00,000"
-- tapOn: "Book 10 tons"
-- extendedWaitUntil: { notVisible: "Book 10 tons", timeout: 20000 }
+- tapOn: "Lock the deal"
+- extendedWaitUntil: { notVisible: "Lock the deal", timeout: 20000 }
 - stopApp
 - launchApp: { stopApp: true, clearState: false }
 - extendedWaitUntil: { visible: "Good .*, Test", timeout: 90000 }

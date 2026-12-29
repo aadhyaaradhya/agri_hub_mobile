@@ -165,6 +165,10 @@ public class Match
     public required Guid OfferId { get; init; }
     public required Guid InquiryId { get; init; }
     public required long QuantityKg { get; set; }
+
+    /// <summary>The broker's own two prices while bargaining. Nobody else ever gets them, and booking fixes the final ones in the deal.</summary>
+    public decimal? BuyPricePerKg { get; set; }
+    public decimal? SellPricePerKg { get; set; }
     public MatchStatus Status { get; set; } = MatchStatus.Matched;
     public Guid? SampleId { get; set; }
     public string? Courier { get; set; }

@@ -13,7 +13,8 @@ public record OfferRequest(Guid? SupplierId, GradeRequest? Grade, long QuantityK
 public record InquiryRequest(Guid? BuyerId, GradeRequest? Grade, long QuantityKg, string? Note);
 public record NegotiatedPriceRequest(decimal? PricePerKg);
 public record CourierRequest(string? Courier);
-public record MatchRequest(Guid OfferId, Guid InquiryId, long QuantityKg, bool AcceptLowerGrade);
+public record MatchRequest(Guid OfferId, Guid InquiryId, long QuantityKg, bool AcceptLowerGrade, decimal? BuyPricePerKg, decimal? SellPricePerKg);
+public record PricesRequest(long QuantityKg, decimal? BuyPricePerKg, decimal? SellPricePerKg);
 public record VerdictRequest(bool Approve, string? Feedback);
 public record QuoteRequest(decimal PricePerKg, decimal BrokeragePerKg, int ValidHours);
 public record QuoteAnswerRequest(string? Answer);
@@ -71,6 +72,8 @@ public record GradeTotal(string Product, decimal? Purity, long SupplyKg, long De
 
 /// <summary>A lot the broker could offer for an inquiry. Reason says what falls short when it doesn't fit.</summary>
 public record CandidateView(BrokerOfferView Offer, long LeftKg, bool Fits, string? Reason);
+/// <summary>An inquiry that a lot could serve, seen from the lot.</summary>
+public record WantedView(BrokerInquiryView Inquiry, long LeftKg, bool Fits, string? Reason);
 
 public record BrokerSampleView(Guid Id, Guid OfferId, string Code, string Status, string? SupplierCourier, DateTimeOffset RequestedAt);
 
@@ -79,7 +82,8 @@ public record SupplierSampleView(Guid Id, Guid OfferId, GradeView Grade, long Lo
 
 public record BrokerMatchView(Guid Id, Guid OfferId, Guid InquiryId, string SupplierCompany, string BuyerCompany, GradeView Grade,
     GradeView WantedGrade, long QuantityKg, decimal PricePerKg, string Status, BrokerSampleView? Sample, bool SampleSent, string? Courier,
-    string? Feedback, QuoteView? Quote, BrokerDealView? Deal, Guid SupplierId, Guid BuyerId, DateTimeOffset CreatedAt);
+    string? Feedback, QuoteView? Quote, BrokerDealView? Deal, Guid SupplierId, Guid BuyerId, DateTimeOffset CreatedAt,
+    decimal? BuyPricePerKg, decimal? SellPricePerKg);
 
 /// <summary>What a buyer sees of a match, from the moment a sample is on its way: no supplier, no city, no lot id.
 /// The only price is one the broker sent this buyer as a quote.</summary>
