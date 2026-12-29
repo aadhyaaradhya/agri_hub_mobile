@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, BackHandler, Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { BrokerMatch, BuyerMatch, Inquiry, Offer, Person, Product, Sample } from '../api';
+import { isDemo, isSample, type BrokerMatch, type BuyerMatch, type Inquiry, type Offer, type Person, type Product, type Sample } from '../api';
 import { gradeText, greeting, productName, quantity, quantityText } from '../format';
 import { isBroker, isBuyer, isSupplier, useSession } from '../session';
 import { color, gutter } from '../theme';
@@ -306,10 +306,10 @@ function Matches({ open, go }: { open: (o: Open) => void; go: (t: Tab) => void }
   const group = (m: BrokerMatch) => (m.status === 'booked' && m.deal?.stage !== 'closed' ? 'running' : m.status === 'booked' || m.status === 'rejected' || m.status === 'cancelled' ? 'ended' : 'active');
   const rows = matches.filter((m) => group(m) === show).sort((a, b) => Number(nextStep(b).mine) - Number(nextStep(a).mine));
   return (
-    <Page top={<Title onAdd={() => go('demand')} addLabel="Match an inquiry">Deals</Title>}>
-      <Segments value={show} onChange={setShow} options={[{ value: 'active', label: 'Matching' }, { value: 'running', label: 'Running' }, { value: 'ended', label: 'Finished' }]} />
+    <Page top={<Title onAdd={() => go('demand')} addLabel="Make a deal from a demand">Deals</Title>}>
+      <Segments value={show} onChange={setShow} options={[{ value: 'active', label: 'Bargaining' }, { value: 'running', label: 'Locked' }, { value: 'ended', label: 'Finished' }]} />
       {rows.length ? <List>{rows.map((m) => <MatchRow key={m.id} match={m} onPress={() => open({ kind: 'match', match: m })} />)}</List>
-        : <Empty title={show === 'active' ? 'Nothing being matched' : show === 'running' ? 'No running deals' : 'Nothing finished yet'} body={show === 'active' ? 'Open an inquiry in Demand and tap Find supply.' : show === 'running' ? 'Deals you book stay here until the goods and money are settled.' : 'Closed, rejected and cancelled deals stay here for your records.'} />}
+        : <Empty title={show === 'active' ? 'No bargaining right now' : show === 'running' ? 'No locked deals' : 'Nothing finished yet'} body={show === 'active' ? 'Open a demand and tap Find supply, or open a supply and tap Find buyer. Then enter your two prices.' : show === 'running' ? 'Deals you lock stay here until the goods and money are settled.' : 'Closed, rejected and cancelled deals stay here for your records.'} />}
     </Page>
   );
 }
@@ -324,7 +324,7 @@ function People({ open }: { open: (o: Open) => void }) {
     <Page top={<Title onAdd={() => open({ kind: 'addPerson' })} addLabel="Add a party">Parties</Title>}>
       <Segments value={show} onChange={setShow} options={options} />
       {rows.length ? <List>{rows.map((p) => <PersonRow key={p.id} person={p} onPress={() => open({ kind: 'person', person: p })} />)}</List>
-        : <Empty title={show === 'broker' ? 'No other brokers yet' : 'Nobody here yet'} body={show === 'broker' ? 'Brokers who register appear here for you to approve.' : `Share your code ${me?.brokerCode} so they can register, or tap plus to add them yourself.`} />}
+        : <Empty title={show === 'broker' ? 'No other brokers yet' : 'Nobody here yet'} body={show === 'broker' ? 'Brokers who register appear here for you to approve.' : isDemo && !isSample() ? 'Tap plus to add your first supplier or buyer.' : `Share your code ${me?.brokerCode} so they can register, or tap plus to add them yourself.`} />}
     </Page>
   );
 }

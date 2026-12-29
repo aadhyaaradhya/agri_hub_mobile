@@ -115,7 +115,8 @@ export function OfferSheet({ offer: opened, close, toMatches }: { offer: Offer; 
       {isBroker(me) && offer.open && <Button look="quiet" label="Edit this lot" disabled={!!busy} onPress={() => setEditing(true)} />}
       {isBroker(me) && offer.open && !sample && <Button look="quiet" label="Ask for a sample" busy={busy === 'ask'} disabled={!!busy} onPress={() => run('ask', () => api.askForSample(offer.id), 'Sample asked for')} />}
       {sample && sample.status !== 'received' && <Button look="quiet" label="I have the sample" busy={busy === 'got'} disabled={!!busy} onPress={() => run('got', () => api.markSampleReceived(sample.id), 'Sample received')} />}
-      {isBroker(me) && offer.open && (
+      {/* The buying price now belongs to each deal. This stays only for lots that already have one. */}
+      {isBroker(me) && offer.open && offer.negotiatedPricePerKg !== null && (
         <>
           <Field label="Negotiated price" prefix="₹" suffix="per kg" keyboardType="decimal-pad" value={price} onChangeText={(t) => setPrice(decimalText(t, 2))} maxLength={8} hint="Only you see this. The supplier still sees their asking price." />
           <Button look="quiet" label="Save price" busy={busy === 'price'} disabled={!changed || !!busy} onPress={() => run('price', () => api.setNegotiatedPrice(offer.id, Number(price) || null), 'Price saved')} />
@@ -150,7 +151,7 @@ export function InquirySheet({ inquiry, close, toMatches }: { inquiry: Inquiry; 
         : <Button label="Find supply" onPress={() => setFinding(true)} />)}
       {isBroker(me) && inquiry.open && !finding && <Button look="quiet" label="Edit this demand" disabled={!!busy} onPress={() => setEditing(true)} />}
       <ErrorText>{error}</ErrorText>
-      {inquiry.open && !finding && <Button label="Close this inquiry" look="danger" busy={busy === 'close'} disabled={!!busy} onPress={() => run('close', () => api.closeInquiry(inquiry.id), 'Inquiry closed')} />}
+      {inquiry.open && !finding && <Button label={isBroker(me) ? 'Close this demand' : 'Close this inquiry'} look="danger" busy={busy === 'close'} disabled={!!busy} onPress={() => run('close', () => api.closeInquiry(inquiry.id), isBroker(me) ? 'Demand closed' : 'Inquiry closed')} />}
     </>
   );
 }

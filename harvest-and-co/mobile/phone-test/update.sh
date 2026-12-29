@@ -14,4 +14,6 @@ adb shell svc wifi enable; adb shell svc data enable
 sleep 20
 step update "$2"
 step again "$2"
+step deal "$2"
+step finished "$2"
 echo "THE UPDATE ARRIVED AND THE DATA IS STILL THERE"

@@ -156,7 +156,7 @@ export function MatchSheet({ match: opened }: { match: BrokerMatch }) {
 
       {at >= 0 && !moved && (cancelling ? (
         <View style={{ gap: 10 }}>
-          <T size={17}>{match.status === 'booked' ? `This frees the ${quantityText(match.quantityKg)} for other buyers.` : 'This ends the match. The lot and the inquiry stay open.'}</T>
+          <T size={17}>{match.status === 'booked' ? `This frees the ${quantityText(match.quantityKg)} for other buyers.` : 'This ends the match. The supply and the demand stay open.'}</T>
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <Button look="quiet" label="Keep it" style={{ flex: 1 }} disabled={!!busy} onPress={() => setCancelling(false)} />
             <Button look="danger" label="Cancel match" style={{ flex: 1 }} busy={busy === 'cancel'} onPress={() => run('cancel', () => api.cancelMatch(match.id), 'Match cancelled')} />

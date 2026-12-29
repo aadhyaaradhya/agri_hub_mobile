@@ -1,3 +1,4 @@
 Changing this file sends the app's current code to every phone that has the app (see .github/workflows/send-update.yml).
 Raise "version" in app.json first, then write it here.
 1.4.1 First automatic update: the same app, to prove that updates arrive by themselves.
+1.5.0 Your buying and selling price from the first match, margin shown, lock the deal, find a buyer from a supply.

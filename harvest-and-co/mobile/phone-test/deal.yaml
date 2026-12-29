@@ -52,7 +52,7 @@ appId: com.isabgolbroker.app
 - hideKeyboard
 - scrollUntilVisible: { element: "Save, not final yet" }
 - tapOn: "Save, not final yet"
-- extendedWaitUntil: { visible: "Matching", timeout: 20000 }
+- extendedWaitUntil: { visible: "Matching|Bargaining", timeout: 20000 }
 - assertVisible: ".*Buy ₹500, sell ₹520.*"
 - tapOn: ".*Real Buyer.*"
 - scrollUntilVisible: { element: "You sell at" }
@@ -68,7 +68,7 @@ appId: com.isabgolbroker.app
 - launchApp: { stopApp: true, clearState: false }
 - extendedWaitUntil: { visible: "Good .*, Test", timeout: 90000 }
 - tapOn: "Deals(, .*)?"
-- tapOn: "Running"
+- tapOn: "Running|Locked"
 - tapOn: ".*Real Buyer.*"
 - assertVisible: "₹3,00,000"
 - scrollUntilVisible: { element: "Money received" }
