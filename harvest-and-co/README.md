@@ -156,3 +156,9 @@ For now one mobile number has one role and one broker.
 A company is known by its GST number, which is unique and can sell, buy, or do both. A mobile number may repeat: whoever logs in with it can switch between its companies.
 
 The server checks all of this (`Helpers.Actor` and `Admin.cs`). Hiding a button in the app is never the only protection.
+
+## For the next APK
+
+- Android switches its memory checker (GWP-ASan) on for about 1 in 100 app starts. On the x86_64 emulator it can crash inside
+  Hermes (`android_unsafe_frame_pointer_chase`), which closes the app while it opens: 1 of 80 starts in `phone-test/starts.sh`.
+  Set `android:gwpAsanMode="never"` on the application in a config plugin. That is a native change, so it needs a new APK.

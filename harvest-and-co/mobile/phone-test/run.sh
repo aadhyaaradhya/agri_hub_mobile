@@ -2,7 +2,7 @@
 # Runs on an Android emulator. $1 is the APK, $2 an older one to update from.
 set -eu
 here="$(dirname "$0")"; app=com.isabgolbroker.app
-step() { echo "== $1"; maestro test "$here/$1.yaml" || { maestro hierarchy | grep -E '"(text|accessibilityText)" : "[^"]+"' | sort -u | head -80; adb logcat -d -s ReactNativeJS:* AndroidRuntime:E | tail -40; exit 1; }; }
+step() { echo "== $1"; maestro test "$here/$1.yaml" || { maestro hierarchy | grep -E '"(text|accessibilityText)" : "[^"]+"' | sort -u | head -80; adb logcat -d -s ReactNativeJS:* AndroidRuntime:E DEBUG:F libc:F | tail -60; exit 1; }; }
 # The slow emulator shows "isn't responding" pop-ups for its own launcher, which would cover the app.
 adb shell settings put global hide_error_dialogs 1
 sleep 45
