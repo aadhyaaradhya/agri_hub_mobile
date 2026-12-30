@@ -93,6 +93,7 @@ public static class Admin
         ["POST people"] = "Added a party", ["POST people/{id:guid}/decision"] = "Decided on a sign-up", ["PUT people/{id:guid}"] = "Edited a party", ["DELETE people/{id:guid}"] = "Deleted a party", ["PUT offers/{id:guid}"] = "Edited supply", ["PUT inquiries/{id:guid}"] = "Edited demand",
         ["PUT matches/{id:guid}/prices"] = "Changed prices while bargaining",
         ["PUT people/{id:guid}/role"] = "Changed supplier or buyer",
+        ["PUT offers/{id:guid}/certificate"] = "Saved a lab certificate", ["DELETE offers/{id:guid}/certificate"] = "Removed a lab certificate", ["PUT letterhead"] = "Changed the certificate heading",
         ["POST offers"] = "Added supply", ["PUT offers/{id:guid}/negotiated-price"] = "Changed the negotiated price", ["POST offers/{id:guid}/close"] = "Closed a lot",
         ["POST inquiries"] = "Added demand", ["POST inquiries/{id:guid}/close"] = "Closed an inquiry",
         ["POST matches"] = "Matched a lot", ["POST matches/{id:guid}/cancel"] = "Cancelled a match", ["POST matches/{id:guid}/quote"] = "Sent a quote",
@@ -130,6 +131,8 @@ public static class Admin
             SettingsRequest b => string.Join(", ", new[] { b.DealMode, b.BrokeragePerKg is { } own ? $"brokerage ₹{own:0.##}" : null }.Where(x => x is not null)),
             AdminSettingsRequest b => $"from ₹{s.Settings.BrokeragePerKg:0.##} to ₹{b.BrokeragePerKg:0.##} per kg",
             PartnerRequest b => Clean(b.Name),
+            CertificateRequest b => $"batch {Clean(b.BatchNo)}",
+            LetterheadRequest b => Clean(b.Company),
             BlockRequest b => b.Blocked ? "blocked" : "unblocked",
             _ => "",
         });

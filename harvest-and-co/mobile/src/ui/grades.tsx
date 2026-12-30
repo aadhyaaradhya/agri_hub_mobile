@@ -10,9 +10,9 @@ const PRODUCTS: Product[] = ['husk', 'powder', 'seed', 'khakha', 'chit'];
 const PURITIES = [99, 98, 95, 90, 85, 80, 70];
 const MESHES = [20, 40, 60, 80, 100];
 
-export function Chip({ label, on, onPress, tint = color.peacock, ink = color.white }: { label: string; on: boolean; onPress: () => void; tint?: string; ink?: string }) {
+export function Chip({ label, on, onPress, accessibilityLabel, tint = color.peacock, ink = color.white }: { label: string; accessibilityLabel?: string; on: boolean; onPress: () => void; tint?: string; ink?: string }) {
   return (
-    <Press onPress={() => { edited(); onPress(); }} accessibilityState={{ selected: on }} style={[styles.chip, on && { backgroundColor: tint }]}>
+    <Press onPress={() => { edited(); onPress(); }} accessibilityLabel={accessibilityLabel} accessibilityState={{ selected: on }} style={[styles.chip, on && { backgroundColor: tint }]}>
       <T size={16} weight={on ? 'semibold' : 'medium'} tone={on ? ink : color.ink}>{label}</T>
     </Press>
   );

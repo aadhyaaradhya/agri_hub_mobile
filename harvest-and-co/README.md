@@ -157,6 +157,13 @@ A company is known by its GST number, which is unique and can sell, buy, or do b
 
 The server checks all of this (`Helpers.Actor` and `Admin.cs`). Hiding a button in the app is never the only protection.
 
+## Certificate of analysis
+
+- `mobile/src/coa.ts` holds the tests, their limits and the PDF. `api/Certificates.cs` knows the same test keys. Husk only.
+- The limits come from the certificate Nehal chose as the format. They have not been checked against the USP text.
+- Results are typed in from a real lab report. An empty test prints "Not tested", a failed one prints in red, and nothing is filled in by itself.
+- The PDF is made on the phone and carries the broker's own heading. The manufacturer's name shows only when chosen.
+
 ## For the next APK
 
 - Android switches its memory checker (GWP-ASan) on for about 1 in 100 app starts. On the x86_64 emulator it can crash inside

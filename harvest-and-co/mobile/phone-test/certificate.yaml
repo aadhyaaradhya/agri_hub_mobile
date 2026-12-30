@@ -1,0 +1,29 @@
+# Lab results of a lot become a PDF in the phone's share screen.
+appId: com.isabgolbroker.app
+---
+- launchApp: { stopApp: true, clearState: false }
+- extendedWaitUntil: { visible: "Good .*, Test", timeout: 90000 }
+- tapOn: "Supply(, .*)?"
+- tapOn: { text: ".*Husk 98%.*", index: 0 }
+- scrollUntilVisible: { element: "Add lab certificate" }
+- tapOn: "Add lab certificate"
+- tapOn: { text: "Batch number", index: 1 }
+- inputText: "T1"
+- hideKeyboard
+- scrollUntilVisible: { element: "DD/MM/YYYY" }
+- tapOn: "DD/MM/YYYY"
+- inputText: "20122026"
+- hideKeyboard
+- scrollUntilVisible: { element: "Min 98%", centerElement: true }
+- tapOn: { text: "Purity", index: 1 }
+- inputText: "98.6"
+- hideKeyboard
+- scrollUntilVisible: { element: "Save the results", timeout: 60000 }
+- tapOn: "Save the results"
+- extendedWaitUntil: { visible: "Add your company heading", timeout: 20000 }
+- tapOn: "Add your company heading"
+- scrollUntilVisible: { element: "Save heading" }
+- tapOn: "Save heading"
+- extendedWaitUntil: { visible: "Send the PDF", timeout: 20000 }
+- tapOn: "Send the PDF"
+- extendedWaitUntil: { visible: ".*COA-T1.*", timeout: 20000 }

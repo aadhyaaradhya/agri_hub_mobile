@@ -5,6 +5,7 @@ import { kept } from './stubs/async-storage';
 import { disk, trouble } from './stubs/file-system';
 import { gstCheckDigit, indiaDate } from '../src/format';
 import { dealView, left } from '../src/deal';
+import { certificatePdf, judge, plain, tests, type Print } from '../src/coa';
 
 let passed = 0, failed = 0;
 const check = (name: string, ok: boolean) => { if (ok) passed++; else { failed++; console.log('  FAIL', name); } };
@@ -69,10 +70,32 @@ check('two taps on Save payment record it once', (await Promise.allSettled([api.
 const small = { ...deal, quantityKg: 1, buyPricePerKg: 0.8, sellPricePerKg: 0.8, bookedOn: '2026-01-01', dispatchedOn: '2026-01-01', deliveredOn: '2026-01-01', transport: null, payments: [0.1, 0.7].flatMap((amount, i) => [{ id: `b${i}`, side: 'buyer' as const, amount, paidOn: '2026-01-01', reference: null }, { id: `s${i}`, side: 'supplier' as const, amount, paidOn: '2026-01-01', reference: null }]) };
 check('10 paise and 70 paise settle 80 paise', dealView(1, small).stage === 'closed' && left(1, small, 'buyer') === 0);
 
+// ---------- The lab certificate ----------
+const coa = { batchNo: 'B1', manufacturer: 'C1', testedBy: null, reportNo: null, testedOn: indiaDate(), mfgMonth: '2026-01', expMonth: '2028-12', batchKg: 1000, method: 'USP', results: { purity: '98.4', lead: '<3' } };
+const lotId = (await api.offers())[0].id;
+const older = backupText();
+check('a book from before certificates still opens', (() => { const x = JSON.parse(older); for (const o of x.book.offers) delete o.certificate; delete x.book.owner.letterhead; return readBackup(JSON.stringify(x)).lots === 1; })());
+await api.setCertificate(lotId, coa);
+await api.setLetterhead({ company: 'P & Co', address: '', phone: '', email: '', gstin: '' });
+check('the certificate and heading are kept', JSON.stringify((await api.offers())[0].certificate) === JSON.stringify(coa) && (await api.me()).letterhead?.company === 'P & Co');
+check('a lot with a certificate stays husk', !!(await throws(() => api.updateOffer(lotId, { grade: { product: 'seed', purity: 98, mesh: null }, quantityKg: 1000, askingPricePerKg: 100, note: '' }))));
+const other: Omit<Print, 'certificate'> = { grade: husk, head: { company: 'P (and) Co \\ X', address: '', phone: '', email: '', gstin: '' }, showMaker: false, sample: false, issuedOn: indiaDate() };
+const pdf = (c: object, more = {}) => certificatePdf({ ...other, certificate: { ...coa, manufacturer: 'SecretMaker', ...c }, ...more });
+check('every byte of the PDF is a plain letter, so its table of positions is right', /^[\x0a\x20-\x7e]*$/.test(pdf({})) && [...pdf({}).matchAll(/^(\d{10}) 00000 n $/gm)].every((x, i) => pdf({}).startsWith(`${i + 1} 0 obj`, Number(x[1]))));
+check('the maker stays off the page unless chosen', !pdf({}).includes('SecretMaker') && pdf({}, { showMaker: true }).includes('SecretMaker'));
+check('an empty test is never shown as passed', pdf({}).includes('(Not tested)') && !pdf({}).includes('All results are within') && !pdf({}).includes('outside limit'));
+check('a failed test is named', pdf({ results: { purity: '97.9', ecoli: 'fail', lead: '<5' } }).includes('Not within the limits shown: Purity, E. coli, Lead'));
+check('an invented certificate says so', pdf({}, { sample: true }).includes('SAMPLE ONLY') && !pdf({}).includes('SAMPLE ONLY'));
+const by = (key: string, value: string) => judge(tests.find((t) => t.key === key)!, value, husk);
+check('exactly on the limit is within it', by('purity', '98') === 'in' && by('purity', '97.99') === 'out' && by('moisture', '10') === 'in' && by('moisture', '10.01') === 'out' && by('lead', '<3') === 'in' && by('lead', '<3.1') === 'unclear' && by('swell', '39.9') === 'out');
+check('curly quotes, dashes and accents become plain', plain('  Café “A” – B’s ') === 'Cafe "A" - B\'s');
+
 // ---------- Going back and forth ----------
 const before = JSON.stringify((JSON.parse(backupText()) as { book: unknown }).book);
 await openSample();
 check('the sample is a different book', (await api.verify('9999900001', (await api.requestOtp('9999900001')).devCode!)).name === 'Nehal' && (await api.people()).length > 2);
+check('the heading does not follow into another book', !(await api.me()).letterhead);
+await api.setLetterhead({ company: 'Sample heading', address: '', phone: '', email: '', gstin: '' }); await api.setMyBrokerage(7);
 await resetDemo();
 await openOwnBook();
 check('the own book is exactly as it was after using and resetting the sample', JSON.stringify((JSON.parse(backupText()) as { book: unknown }).book) === before);
@@ -91,7 +114,7 @@ const bad: [string, string][] = [
   ['a missing person', hostile((x) => { x.people = []; })], ['a lot that is gone', hostile((x) => { x.offers = []; })], ['people as text', hostile((x) => { x.people = 'x'; })],
   ['a person without a name', hostile((x) => { delete x.people[0].company; })], ['an amount as text', hostile((x) => { x.matches[0].deal.payments[0].amount = '1'; })],
   ['an unknown status', hostile((x) => { x.matches[0].status = 'boom'; })], ['a deal without prices', hostile((x) => { x.matches[0].deal.sellPricePerKg = null; })], ['a booked match without a deal', hostile((x) => { x.matches[0].deal = null; })],
-  ['the same id twice', hostile((x) => { x.people.push({ ...x.people[0] }); })], ['an id counter that goes back', hostile((x) => { x.nextId = 1; })], ['no contact settings', hostile((x) => { x.contacts = []; })], ['a wrong grade', hostile((x) => { x.offers[0].grade = null; })], ['a wrong date', hostile((x) => { x.people[0].createdAt = 5; })],
+  ['the same id twice', hostile((x) => { x.people.push({ ...x.people[0] }); })], ['an id counter that goes back', hostile((x) => { x.nextId = 1; })], ['no contact settings', hostile((x) => { x.contacts = []; })], ['a damaged certificate', hostile((x) => { x.offers[0].certificate.results = { purity: 'x' }; })], ['a certificate without results', hostile((x) => { delete x.offers[0].certificate.results; })], ['a wrong heading', hostile((x) => { x.owner.letterhead = { company: 5 }; })], ['a wrong grade', hostile((x) => { x.offers[0].grade = null; })], ['a wrong date', hostile((x) => { x.people[0].createdAt = 5; })],
 ];
 for (const [name, text] of bad) check(`a backup with ${name} is refused`, !!(await throws(() => readBackup(text))));
 check('and the book is untouched by all of that', JSON.stringify((JSON.parse(backupText()) as { book: unknown }).book) === before);

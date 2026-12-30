@@ -42,8 +42,19 @@ public class User
     /// <summary>What the company was called, and its GST number, when earlier deals were booked.</summary>
     public List<Earlier> Earlier { get; set; } = [];
 
+    /// <summary>For a broker: what stands at the top of a certificate.</summary>
+    public Letterhead? Letterhead { get; set; }
+
     public bool Is(Role role) => Roles.Contains(role);
 }
+
+/// <summary>
+/// Results of one lot, copied from a lab report. TestedBy is null when the manufacturer tested it. A key is one test
+/// in mobile/src/coa.ts; a value is a number, "&lt;number", "pass" or "fail". Missing means not tested.
+/// </summary>
+public record Certificate(string BatchNo, string Manufacturer, string? TestedBy, string? ReportNo, DateOnly TestedOn, string? MfgMonth, string? ExpMonth,
+    long BatchKg, string Method, Dictionary<string, string> Results);
+public record Letterhead(string Company, string Address, string Phone, string Email, string Gstin);
 
 /// <summary>A supplier's stock for sale. Quantities are always stored in kilos.</summary>
 public class Offer
@@ -60,6 +71,9 @@ public class Offer
     /// <summary>What the broker negotiated. Seen by the broker only.</summary>
     public decimal? NegotiatedPricePerKg { get; set; }
     public string? Note { get; set; }
+
+    /// <summary>Seen by the broker only: it names the manufacturer.</summary>
+    public Certificate? Certificate { get; set; }
     public bool Open { get; set; } = true;
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
 }

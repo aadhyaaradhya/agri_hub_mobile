@@ -11,6 +11,7 @@ import { blankCompany, CompanyFields, companyReady, StillNeeded } from '../ui/co
 import { Chip, GradePicker, gradeReady } from '../ui/grades';
 import { roleLabel } from '../ui/rows';
 import { Ledger, modeHint, modes } from './Deals';
+import { CertificateScreen } from './Certificate';
 import { FindDeal } from './Matches';
 import { ContactFields, Invite, likelyLanguage } from './WhatsApp';
 import { decimalText, Fact, useAction } from './shared';
@@ -92,11 +93,13 @@ export function OfferSheet({ offer: opened, close, toMatches }: { offer: Offer; 
   const [finding, setFinding] = useState(false);
   const { me, offers, samples, matches } = useSession();
   const [editing, setEditing] = useState(false);
+  const [papers, setPapers] = useState(false);
   const { busy, error, run } = useAction(close);
   const offer = offers.find((o) => o.id === opened.id) ?? opened;
   const sample = isBroker(me) ? samples.find((x) => x.offerId === offer.id) : undefined;
   const [price, setPrice] = useState(offer.negotiatedPricePerKg ? String(offer.negotiatedPricePerKg) : '');
   const changed = Number(price || 0) !== (offer.negotiatedPricePerKg ?? 0);
+  if (papers) return <CertificateScreen offer={offer} back={() => setPapers(false)} />;
   if (editing) return <AddStock kind="supply" close={close} edit={offer} locked={!!sample || matches.some((m) => m.offerId === offer.id && alive(m))} />;
   return (
     <>
@@ -112,6 +115,7 @@ export function OfferSheet({ offer: opened, close, toMatches }: { offer: Offer; 
       </View>
       {finding ? <FindDeal offer={offer} done={() => { close(); toMatches(); }} /> : <>
       {isBroker(me) && offer.open && offer.quantityKg > offer.bookedKg && <Button label="Find buyer" disabled={!!busy} onPress={() => setFinding(true)} />}
+      {isBroker(me) && offer.grade.product === 'husk' && <Button look="quiet" label={offer.certificate ? 'Lab certificate' : 'Add lab certificate'} disabled={!!busy} onPress={() => setPapers(true)} />}
       {isBroker(me) && offer.open && <Button look="quiet" label="Edit this lot" disabled={!!busy} onPress={() => setEditing(true)} />}
       {isBroker(me) && offer.open && !sample && <Button look="quiet" label="Ask for a sample" busy={busy === 'ask'} disabled={!!busy} onPress={() => run('ask', () => api.askForSample(offer.id), 'Sample asked for')} />}
       {sample && sample.status !== 'received' && <Button look="quiet" label="I have the sample" busy={busy === 'got'} disabled={!!busy} onPress={() => run('got', () => api.markSampleReceived(sample.id), 'Sample received')} />}

@@ -18,6 +18,7 @@ export type Me = {
   dealMode: DealMode | null;
   /** What a broker's new deals suggest from each side. */
   brokeragePerKg?: number | null;
+  letterhead?: Letterhead | null;
   whatsApp: boolean;
   language: Language | null;
   dailyRate: boolean;
@@ -50,6 +51,24 @@ export type Product = 'husk' | 'powder' | 'seed' | 'khakha' | 'chit';
 /** Purity in percent. On an inquiry it is the lowest the buyer accepts. Mesh is for powder only. */
 export type Grade = { product: Product; purity: number | null; mesh: number | null };
 
+/** Results copied from a lab report. A key is one test in coa.ts; a value is a number, "<number", "pass" or "fail". Missing means not tested. */
+export type Certificate = {
+  batchNo: string;
+  manufacturer: string;
+  /** Null when the manufacturer tested it in their own laboratory. */
+  testedBy: string | null;
+  reportNo: string | null;
+  testedOn: string;
+  /** Year and month, 2026-12. */
+  mfgMonth: string | null;
+  expMonth: string | null;
+  batchKg: number;
+  method: string;
+  results: Record<string, string>;
+};
+/** What stands at the top of a certificate. */
+export type Letterhead = { company: string; address: string; phone: string; email: string; gstin: string };
+
 /** The optional fields arrive only when the person signed in is the broker. */
 export type Offer = {
   id: string;
@@ -64,6 +83,7 @@ export type Offer = {
   supplierCompany?: string;
   supplierCity?: string;
   negotiatedPricePerKg?: number | null;
+  certificate?: Certificate | null;
 };
 
 export type Inquiry = {
@@ -229,6 +249,9 @@ export interface Api {
   updateInquiry(id: string, body: { grade: Grade; quantityKg: number; note: string }): Promise<void>;
   addOffer(body: { supplierId?: string; grade: Grade; quantityKg: number; askingPricePerKg: number; note: string }): Promise<void>;
   setNegotiatedPrice(id: string, pricePerKg: number | null): Promise<void>;
+  /** Null removes it. Husk only. */
+  setCertificate(offerId: string, certificate: Certificate | null): Promise<void>;
+  setLetterhead(head: Letterhead): Promise<void>;
   closeOffer(id: string): Promise<void>;
   inquiries(): Promise<Inquiry[]>;
   addInquiry(body: { buyerId?: string; grade: Grade; quantityKg: number; note: string }): Promise<void>;

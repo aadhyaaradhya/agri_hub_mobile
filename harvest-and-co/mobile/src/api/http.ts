@@ -86,6 +86,8 @@ export function httpApi(baseUrl: string): Api {
     offers: () => call('GET', '/offers'),
     addOffer: (body) => call('POST', '/offers', body),
     setNegotiatedPrice: (id, pricePerKg) => call('PUT', `/offers/${id}/negotiated-price`, { pricePerKg }),
+    setCertificate: (id, certificate) => call(certificate ? 'PUT' : 'DELETE', `/offers/${id}/certificate`, certificate ?? undefined),
+    setLetterhead: (head) => call('PUT', '/letterhead', head),
     closeOffer: (id) => call('POST', `/offers/${id}/close`),
     inquiries: () => call('GET', '/inquiries'),
     addInquiry: (body) => call('POST', '/inquiries', body),

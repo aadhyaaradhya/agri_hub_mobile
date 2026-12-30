@@ -38,7 +38,7 @@ public record PublishRatesRequest(List<RateInput>? Estimates, string? Audience);
 // field for a price they must not see, so it cannot leak by forgetting to blank it.
 public record MeView(string Phone, string Status, IEnumerable<string> Roles, string? Name, string? Company,
     string? City, string? Gstin, string? BrokerName, string? BrokerCode, string? DealMode, bool WhatsApp, string? Language, bool DailyRate, string? RejectReason, decimal? BrokeragePerKg,
-    IEnumerable<CompanyView> Companies);
+    IEnumerable<CompanyView> Companies, Letterhead? Letterhead);
 
 /// <summary>Companies that share the signed-in mobile number. Empty when there is only one.</summary>
 public record CompanyView(Guid Id, string Company, bool Current);
@@ -56,7 +56,7 @@ public record PartyView(Guid Id, string Role, string Status, string Name, string
 public record GradeView(string Product, decimal? Purity, int? Mesh);
 
 public record BrokerOfferView(Guid Id, Guid SupplierId, string SupplierCompany, string SupplierCity, GradeView Grade, long QuantityKg, long BookedKg,
-    decimal AskingPricePerKg, decimal? NegotiatedPricePerKg, string? Note, bool Open, DateTimeOffset CreatedAt);
+    decimal AskingPricePerKg, decimal? NegotiatedPricePerKg, string? Note, bool Open, DateTimeOffset CreatedAt, Certificate? Certificate);
 
 public record SupplierOfferView(Guid Id, GradeView Grade, long QuantityKg, long BookedKg, decimal AskingPricePerKg, string? Note, bool Open,
     DateTimeOffset CreatedAt);

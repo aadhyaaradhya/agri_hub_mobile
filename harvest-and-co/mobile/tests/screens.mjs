@@ -345,6 +345,39 @@ await part('whole deal as broker', async () => {
   ok('goods free again', (await lots()).every((l) => l.bookedKg === 0));
 });
 
+await part('lab certificate', async () => {
+  const num = async (name, v) => { await p.getByRole('textbox', { name, exact: true }).fill(v, { timeout: 5000 }); await sleep(30); };
+  await phone(stocked); await tab('Supply'); await p.getByText(/Shree Supplier/).last().click(); await sleep(400);
+  const first = (await lots()).length; await tap('Add lab certificate'); await fits('certificate form');
+  ok('nothing filled, nothing saved', await grey('Save the results'));
+  await type('Batch number', 'GK/26-139'); await type('Test date', '20122026'); ok('slashes come by themselves', (await valueOf('Test date')) === '20/12/2026');
+  ok('one result is compulsory', await grey('Save the results') && await sees('at least one result')); await num('Purity', '99.4'); ok('now it can be saved', !(await grey('Save the results')));
+  await choose('Outside lab'); ok('a lab needs its name', await grey('Save the results')); await type('Laboratory name', 'Good Lab'); ok('lab named', !(await grey('Save the results')));
+  await type('Made in', '122026'); await type('Expires', '11'); ok('half a month is refused', await grey('Save the results')); await type('Expires', '112025'); await tap('Save the results'); ok('expiry before making is refused', await sees('before the manufacturing month')); await type('Expires', '112029');
+  await type('Test date', '31022026'); await tap('Save the results'); ok('31 February is refused', await sees('Enter the test date.')); await type('Test date', '01012099'); await tap('Save the results'); ok('a future test is refused', await sees("can't be in the future")); await type('Test date', '20122026');
+  await num('Moisture', '12'); ok('over the limit is said at once', await sees('Outside the limit. Max 10%')); await num('Moisture', '.5'); ok('and goes away', !(await words()).includes('Outside the limit'));
+  await tap('Lead (Pb): less than'); await num('Lead (Pb)', '5'); ok('less than 5 proves nothing', await sees("doesn't prove")); await num('Lead (Pb)', '3');
+  await tap('Salmonella: Absent'); await tap('E. coli: Present'); await tap('Coliform: Absent'); await tap('Coliform: Absent');
+  await type('Manufacturer', 'કેસર'); await tap('Save the results'); ok('Gujarati letters are explained', await sees('Use English letters')); await type('Manufacturer', 'Kesar\u2019s Mill');
+  await twice('Save the results'); const c = (await lots()).find((l) => l.certificate)?.certificate;
+  ok('saved as typed', JSON.stringify(c?.results) === JSON.stringify({ purity: '99.4', moisture: '0.5', lead: '<3', salmonella: 'pass', ecoli: 'fail' }) && c.testedBy === 'Good Lab' && c.manufacturer === "Kesar's Mill" && c.mfgMonth === '2026-12' && c.expMonth === '2029-11', JSON.stringify(c));
+  ok('no extra lot', (await lots()).length === first); await fits('certificate'); ok('the failed test is shown', await sees('Not within the limits') && await sees('E. coli: Present'));
+  ok('no sending without a heading', !(await button('Send the PDF').count())); await tap('Add your company heading'); await fits('heading form'); await type('Company name', ''); ok('a company is compulsory', await grey('Save heading')); await type('Company name', 'Our Trading Co'); await twice('Save heading');
+  const send = async () => { const [d] = await Promise.all([p.waitForEvent('download', { timeout: 8000 }), tap('Send the PDF')]); return { name: d.suggestedFilename(), text: fs.readFileSync(await d.path(), 'latin1') }; };
+  let f = await send(); ok('a PDF with a safe name', f.name === 'COA-GK-26-139.pdf' && f.text.startsWith('%PDF'), f.name); ok('our company, not the maker', f.text.includes('Our Trading Co') && !f.text.includes("Kesar's Mill") && f.text.includes('Available on request')); ok('the PDF admits the failure', f.text.includes('Not within the limits shown: E. coli')); ok('a real book has no sample stamp', !f.text.includes('SAMPLE ONLY'));
+  await p.getByLabel("Show the manufacturer's name").last().click(); await sleep(150); f = await send(); ok('the maker when chosen', f.text.includes("Kesar's Mill"));
+  if (process.env.SHOTS) { await p.screenshot({ path: `${process.env.SHOTS}/coa-ready.png` }); fs.writeFileSync(`${process.env.SHOTS}/coa.pdf`, f.text, 'latin1'); }
+  await tap('Edit the results'); ok('editing starts from what is there', (await valueOf('Batch number')) === 'GK/26-139' && (await valueOf('Test date')) === '20/12/2026' && (await p.getByRole('textbox', { name: 'Lead (Pb)', exact: true }).inputValue()) === '3'); if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/coa-form.png` });
+  await tap('E. coli: Absent'); await tap('Save the results'); await sleep(600); ok('corrected', !(await words()).includes('Not within the limits'));
+  await tap('Back'); ok('back at the lot', await button('Edit this lot').count() === 1); await restart(); await tab('Supply'); await p.getByText(/Shree Supplier/).last().click(); await sleep(400); await tap('Lab certificate'); ok('kept after a restart', await sees('GK/26-139'));
+  await tap('Remove this certificate'); await tap('Keep'); await tap('Remove this certificate'); await twice('Remove now'); ok('removed', (await lots()).every((l) => !l.certificate)); ok('can be added again', await button('Add lab certificate').count() === 1);
+});
+
+await part('certificate from a deal', async () => {
+  const num = async (name, v) => { await p.getByRole('textbox', { name, exact: true }).fill(v, { timeout: 5000 }); await sleep(30); };
+  await phone(stocked); await toBooking(); await openDeal(); await tap('Add lab certificate'); await type('Batch number', 'D1'); await type('Test date', '20122026'); await num('Purity', '98.5'); await tap('Save the results'); await sleep(600); ok('saved from the deal', (await lots()).some((l) => l.certificate?.batchNo === 'D1')); await tap('Back'); await sleep(300); ok('back at the deal', await button('Lab certificate').count() === 1);
+});
+
 await part('buyer rejects the sample', async () => {
   await phone(stocked); await toBooking(); await openDeal(); await tap('Ask supplier for a sample'); await sleep(500); await tap('I have the sample'); await sleep(500); await tap('Sample sent to buyer'); await sleep(500);
   await twice('Reject'); ok('rejected with no reason given', (await status()) === 'rejected'); await close(); await tab('Demand'); ok('demand still open', await sees(buyerName));

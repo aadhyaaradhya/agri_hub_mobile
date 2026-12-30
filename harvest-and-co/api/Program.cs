@@ -96,6 +96,7 @@ signedIn.MapDelete("/me", (ClaimsPrincipal who, Store store) => store.Write(s =>
         foreach (var inquiry in s.Inquiries.Where(i => i.BuyerId == me.Id && i.Open)) { inquiry.Open = false; CancelUnbooked(s, m => m.InquiryId == inquiry.Id); }
         s.Messages.RemoveAll(m => m.UserId == me.Id);
         me.Status = AccountStatus.Deleted;
+        me.Letterhead = null;
         me.WhatsApp = me.DailyRate = false;
         me.Name = "";
         me.Phone = "deleted " + me.Id;
@@ -249,6 +250,7 @@ signedIn.MapPut("/offers/{id:guid}", (Guid id, OfferRequest body, ClaimsPrincipa
     if (body.QuantityKg < s.BookedKg(offer)) return Problem($"{s.BookedKg(offer):N0} kg of this lot is already booked.");
     if (grade != offer.Grade && (s.Samples.Exists(x => x.OfferId == id) || s.Matches.Exists(m => m.OfferId == id && Matching.IsActive(m))))
         return Problem("This lot already has a sample or a match, so its type and purity can't change. Close it and add a new one.");
+    if (offer.Certificate is not null && grade.Product != Product.Husk) return Problem("This lot has a lab certificate, so it stays husk.");
     (offer.Grade, offer.QuantityKg, offer.AskingPricePerKg, offer.Note) = (grade, body.QuantityKg, body.AskingPricePerKg, NullIfEmpty(body.Note));
     return Results.Ok(ForBroker(s, offer));
 }));
@@ -342,6 +344,7 @@ signedIn.MapGet("/market", (ClaimsPrincipal who, Store store) => store.Read(s =>
 signedIn.MapAdmin();
 signedIn.MapMatching();
 signedIn.MapDeals();
+signedIn.MapCertificates();
 signedIn.MapMessages();
 signedIn.MapRates();
 app.MapWhatsAppWebhook();

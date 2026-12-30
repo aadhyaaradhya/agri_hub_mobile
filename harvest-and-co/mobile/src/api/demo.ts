@@ -38,7 +38,7 @@ const people: Person[] = [
 
 const offer = (o: Partial<StoredOffer> & { supplierId: string; grade: Grade; quantityKg: number; askingPricePerKg: number }): StoredOffer => {
   const p = people.find((x) => x.id === o.supplierId)!;
-  return { id: id(), note: null, open: true, bookedKg: 0, createdAt: new Date().toISOString(), negotiatedPricePerKg: null, supplierCompany: p.company, supplierCity: p.city, ...o };
+  return { id: id(), note: null, open: true, bookedKg: 0, createdAt: new Date().toISOString(), negotiatedPricePerKg: null, certificate: null, supplierCompany: p.company, supplierCity: p.city, ...o };
 };
 const inquiry = (i: Partial<StoredInquiry> & { buyerId: string; grade: Grade; quantityKg: number }): StoredInquiry => {
   const p = people.find((x) => x.id === i.buyerId)!;
@@ -109,7 +109,8 @@ const refill = <T,>(list: T[], from: T[]) => { list.length = 0; for (const x of 
 function put(s: Snapshot) {
   phone = s.phone; nextId = s.nextId;
   refill(people, s.people); refill(offers, s.offers); refill(inquiries, s.inquiries); refill(samples, s.samples); refill(matches, s.matches); refill(demoMessages, s.messages);
-  Object.assign(owner, s.owner);
+  // A book saved without these must not take them over from the book that was open before.
+  Object.assign(owner, { letterhead: null, brokeragePerKg: null }, s.owner);
   contacts.clear();
   for (const [number, contact] of s.contacts) contacts.set(number, contact);
   putRates(s.rates);
@@ -129,7 +130,7 @@ export async function startBook(o: { name: string; company: string; phone: strin
   if (wrong) throw new Error(wrong);
   if (await loadLocal<Snapshot>('own')) throw new Error('This phone already has a book. Open that one.');
   book = 'own';
-  put({ phone: o.phone, nextId: 1, people: [], offers: [], inquiries: [], samples: [], matches: [], owner: { ...owner, ...o, roles: ['broker'], brokerCode: null, dealMode: 'trader' },
+  put({ phone: o.phone, nextId: 1, people: [], offers: [], inquiries: [], samples: [], matches: [], owner: { ...owner, ...o, roles: ['broker'], brokerCode: null, dealMode: 'trader', letterhead: null, brokeragePerKg: null },
     contacts: [[o.phone, { whatsApp: false, dailyRate: false, language: 'gu' }]], messages: [], rates: { cards: [], sources: [], reports: [], nextReport: 1 } });
   await keep();
   await chooseBook('own');
@@ -181,9 +182,9 @@ function wellFormed(s: Snapshot): boolean {
   const dealOk = (d: StoredDeal) => (d.mode === 'trader' || d.mode === 'broker') && [d.buyPricePerKg, d.sellPricePerKg, d.buyerBrokeragePerKg, d.supplierBrokeragePerKg, d.gstPercent, d.brokerageGstPercent].every(amount)
     && termsOk(d.buyerTerms) && termsOk(d.supplierTerms) && date(d.bookedOn) && [d.dispatchedOn, d.deliveredOn].every((x) => x === null || date(x)) && maybe(d.transport)
     && d.payments.every((p) => filled(p.id) && (p.side === 'buyer' || p.side === 'supplier') && amount(p.amount) && date(p.paidOn) && maybe(p.reference));
-  return phones.has(s.owner.phone)
+  return phones.has(s.owner.phone) && (!s.owner.letterhead || rules.letterhead(s.owner.letterhead) === null)
     && s.people.every((p) => partyRoles.includes(p.role) && ['approved', 'pending', 'rejected'].includes(p.status) && [p.name, p.company, p.city, p.gstin, p.phone].every(filled) && phones.has(p.phone) && date(p.createdAt) && (p.earlier === undefined || p.earlier.every((e) => filled(e.company) && filled(e.gstin) && date(e.until))))
-    && s.offers.every((o) => person(o.supplierId) && gradeOk(o.grade) && amount(o.quantityKg) && amount(o.askingPricePerKg) && amount(o.bookedKg) && (o.negotiatedPricePerKg === null || amount(o.negotiatedPricePerKg)) && filled(o.supplierCompany) && typeof o.open === 'boolean' && maybe(o.note) && date(o.createdAt))
+    && s.offers.every((o) => person(o.supplierId) && gradeOk(o.grade) && amount(o.quantityKg) && amount(o.askingPricePerKg) && amount(o.bookedKg) && (o.negotiatedPricePerKg === null || amount(o.negotiatedPricePerKg)) && (!o.certificate || rules.certificate(o.certificate, o.grade) === null) && filled(o.supplierCompany) && typeof o.open === 'boolean' && maybe(o.note) && date(o.createdAt))
     && s.inquiries.every((i) => person(i.buyerId) && gradeOk(i.grade) && amount(i.quantityKg) && amount(i.bookedKg) && filled(i.buyerCompany) && typeof i.open === 'boolean' && maybe(i.note) && date(i.createdAt))
     && s.samples.every((x) => filled(x.id) && lot(x.offerId) && ['requested', 'sent', 'received'].includes(x.status) && filled(x.code) && date(x.requestedAt))
     && s.matches.every((m) => lot(m.offerId) && wish(m.inquiryId) && ['matched', 'samplesent', 'approved', 'rejected', 'booked', 'cancelled'].includes(m.status) && amount(m.quantityKg) && [m.buyPricePerKg, m.sellPricePerKg].every((x) => x === undefined || x === null || amount(x)) && date(m.createdAt) && (m.sentAt === null || date(m.sentAt)) && maybe(m.courier) && maybe(m.feedback)
@@ -250,7 +251,8 @@ const checks: { [K in keyof Api]?: (...a: Parameters<Api[K]>) => rules.Problem }
     : offers.some((o) => o.supplierId === personId) || inquiries.some((i) => i.buyerId === personId) ? "They have supply or demand in your book, so they can't be deleted." : null),
   updateOffer: (offerId, b) => { const o = byId(offers, offerId);
     return !o?.open ? NONE : rules.stock(b) ?? (rules.validPrice(b.askingPricePerKg) ? null : 'Enter the asking price per kg.') ?? rules.keepsBooked(b.quantityKg, o.bookedKg)
-      ?? (!sameGrade(o.grade, b.grade) && (samples.some((x) => x.offerId === offerId) || matches.some((m) => m.offerId === offerId && !ended(m))) ? "This lot already has a sample or a match, so its type and purity can't change. Close it and add a new one." : null); },
+      ?? (!sameGrade(o.grade, b.grade) && (samples.some((x) => x.offerId === offerId) || matches.some((m) => m.offerId === offerId && !ended(m))) ? "This lot already has a sample or a match, so its type and purity can't change. Close it and add a new one." : null)
+      ?? (o.certificate && b.grade.product !== 'husk' ? 'This lot has a lab certificate, so it stays husk.' : null); },
   updateInquiry: (inquiryId, b) => { const i = byId(inquiries, inquiryId);
     return !i?.open ? NONE : rules.stock(b) ?? rules.keepsBooked(b.quantityKg, i.bookedKg)
       ?? (!sameGrade(i.grade, b.grade) && matches.some((m) => m.inquiryId === inquiryId && !ended(m)) ? "This demand already has a match, so its type and purity can't change. Close it and add a new one." : null); },
@@ -261,6 +263,8 @@ const checks: { [K in keyof Api]?: (...a: Parameters<Api[K]>) => rules.Problem }
   addOffer: (b) => rules.stock(b) ?? (rules.validPrice(b.askingPricePerKg) ? null : 'Enter the asking price per kg.') ?? (partyOk(b.supplierId, 'supplier') ? null : 'Choose one of your approved suppliers.'),
   addInquiry: (b) => rules.stock(b) ?? (partyOk(b.buyerId, 'buyer') ? null : 'Choose one of your approved buyers.'),
   setNegotiatedPrice: (offerId, price) => (!byId(offers, offerId) ? NONE : price === null ? null : rules.price(price)),
+  setCertificate: (offerId, c) => { const o = byId(offers, offerId); return !o ? NONE : c ? rules.certificate(c, o.grade) : o.certificate ? null : NONE; },
+  setLetterhead: (h) => rules.letterhead(h),
   closeOffer: (offerId) => (byId(offers, offerId) ? null : NONE),
   closeInquiry: (inquiryId) => (byId(inquiries, inquiryId) ? null : NONE),
   addMatch: (b) => rules.pair(byId(offers, b.offerId), byId(inquiries, b.inquiryId), matches.some((m) => m.offerId === b.offerId && m.inquiryId === b.inquiryId && unbooked(m)), b.acceptLowerGrade) ?? rules.quantity(b.quantityKg) ?? rules.prices(b),
@@ -462,6 +466,12 @@ function memoryApi(): Api {
       Object.assign(m, { status: 'booked', quantityKg, deal: { ...terms, bookedOn: indiaDate(), dispatchedOn: null, deliveredOn: null, transport: null, payments: [] } });
       recount();
     },
+    async setCertificate(offerId, c) {
+      const t = (x: string | null) => x?.trim() || null;
+      byId(offers, offerId)!.certificate = c && { ...c, batchNo: c.batchNo.trim(), manufacturer: c.manufacturer.trim(), testedBy: t(c.testedBy), reportNo: t(c.reportNo), method: c.method.trim(), results: { ...c.results } };
+      await wait(null);
+    },
+    async setLetterhead(h) { owner.letterhead = { company: h.company.trim(), address: h.address.trim(), phone: h.phone.trim(), email: h.email.trim(), gstin: h.gstin.trim() }; await wait(null); },
     async setWhatsApp(contact) { contacts.set(phone, contact); await wait(null); },
     ...demoRates({
       wait,

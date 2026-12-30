@@ -21,6 +21,8 @@ echo "== installed over the top"; adb install -r "$1"
 step finished
 step both
 step edit
+step certificate
+adb shell input keyevent KEYCODE_HOME
 echo "== largest letters"; adb shell settings put system font_scale 1.3
 step again
 adb shell settings put system font_scale 1.0

@@ -337,6 +337,16 @@ try
     Check("approval reaches the person in their language", (await meta.Next("9000000062", "account_approved")).Language == "gu" && (await meta.Next("9000000063", "account_approved")).Language == "hi");
     var stock = Id(await farmer.Post("/offers", new { grade = Husk98, quantityKg = 10_000, askingPricePerKg = 505.75 }));
     var need = Id(await foods.Post("/inquiries", new { grade = Husk98, quantityKg = 8_000 }));
+    object Coa(string testedOn = "2026-01-05", object? results = null) => new { batchNo = "GK/1", manufacturer = "SecretMaker", testedBy = "Lab One", reportNo = "R1", testedOn, mfgMonth = "2025-12", expMonth = "2028-11", batchKg = 10_000, method = "USP", results = results ?? new Dictionary<string, string> { ["purity"] = "98.4", ["lead"] = "<3", ["ecoli"] = "pass" } };
+    var paper = $"/offers/{stock}/certificate";
+    Check("only the lot's own broker saves its certificate", (await farmer.Put(paper, Coa())).Status == HttpStatusCode.Forbidden && (await foods.Put(paper, Coa())).Status == HttpStatusCode.Forbidden && (await owner.Put(paper, Coa())).Status == HttpStatusCode.NotFound && (await new Client().Put(paper, Coa())).Status == HttpStatusCode.Unauthorized);
+    Check("nothing to remove yet", (await dealer.Delete(paper)).Status == HttpStatusCode.NotFound);
+    Check("wrong certificates are refused", !(await dealer.Put(paper, new { })).Ok && !(await dealer.Put(paper, Coa("2099-01-01"))).Ok && !(await dealer.Put(paper, Coa("2026-02-31"))).Ok && !(await dealer.Put(paper, Coa(results: new { purity = (string?)null }))).Ok && !(await dealer.Put(paper, Coa(results: new { gold = "1" }))).Ok && !(await dealer.Put(paper, Coa(results: new { purity = "98.4\n" }))).Ok);
+    Check("the broker saves a certificate", (await dealer.Put(paper, Coa())).Ok && (await dealer.Get("/offers")).Json[0].GetProperty("certificate").GetProperty("results").GetProperty("lead").GetString() == "<3");
+    Check("a certificate is for husk only", !(await dealer.Put($"/offers/{stock}", new { grade = new { product = "seed", purity = 98 }, quantityKg = 10_000, askingPricePerKg = 505.75 })).Ok);
+    Check("the supplier and the buyer see nothing of it", !((await farmer.Get("/offers")).Body + (await foods.Get("/inquiries")).Body + (await foods.Get("/market")).Body + (await farmer.Get("/me")).Body).Contains("SecretMaker"));
+    var heading = new { company = "Dealer & Co", address = "Unjha", phone = "", email = "", gstin = "" };
+    Check("only a broker has a heading", (await farmer.Put("/letterhead", heading)).Status == HttpStatusCode.Forbidden && !(await dealer.Put("/letterhead", new { })).Ok && (await dealer.Put("/letterhead", heading)).Ok && (await dealer.Get("/me")).Json.GetProperty("letterhead").GetProperty("company").GetString() == "Dealer & Co" && !(await foods.Get("/me")).Body.Contains("Dealer & Co"));
     Check("the broker hears about new supply and demand", (await meta.Next("9000000061", "new_supply")).Values[1] == "Husk 98%" && (await meta.Next("9000000061", "new_demand")).Values[2] == "8 tons");
     var chat = Id(await dealer.Post("/matches", Pair(stock, need, 8_000)));
     await dealer.Post($"/offers/{stock}/sample", new { });
@@ -586,11 +596,13 @@ try
     Check("the broker no longer sees them", !(await boss.Get("/people")).Body.Contains("9000000054"));
 
     Section("Restart");
+    var offersBefore = (await dealer.Get("/offers")).Body;
     var (dealsBefore, ratesBefore, peopleBefore) = ((await dealer.Get("/matches")).Body, (await farmer.Get("/rates")).Body, (await owner.Get("/people")).Body);
     server.Kill();
     server.WaitForExit();
     server = StartServer();
     await Ready();
+    Check("the certificate survives a restart", offersBefore.Contains("SecretMaker") && (await dealer.Get("/offers")).Body == offersBefore && (await dealer.Get("/me")).Body.Contains("Dealer & Co"));
     Check("everyone is still logged in and every record is the same", (await dealer.Get("/matches")).Body == dealsBefore && (await farmer.Get("/rates")).Body == ratesBefore && (await owner.Get("/people")).Body == peopleBefore);
     await buyer.Post("/auth/signout", new { });
     Check("signing out ends the session", (await buyer.Get("/me")).Status == HttpStatusCode.Unauthorized);

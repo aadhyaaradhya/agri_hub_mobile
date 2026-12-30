@@ -45,14 +45,14 @@ public static class Helpers
 
     public static MeView Me(Store s, string phone, User? u)
     {
-        if (u is null) return new MeView(phone, "new", [], null, null, null, null, null, null, null, false, null, false, null, null, []);
+        if (u is null) return new MeView(phone, "new", [], null, null, null, null, null, null, null, false, null, false, null, null, [], null);
         var companies = s.Users.Where(x => x.Phone == phone).Select(x => new CompanyView(x.Id, x.Is(Role.Partner) ? x.Name : x.Company, x.Id == u.Id)).ToList();
         var broker = s.Users.Find(b => b.Id == u.BrokerId);
         // The business they run: their own, or the owner's for a partner.
         var runs = u.Is(Role.Broker) ? u : u.Is(Role.Partner) ? broker : null;
         IEnumerable<string> roles = u.Is(Role.Partner) ? [Text(Role.Partner), Text(Role.Broker)] : u.Roles.Select(r => Text(r));
         return new MeView(phone, Text(u.Status), roles, u.Name, u.Company, u.City, u.Gstin, runs is null ? broker?.Name : null, runs?.BrokerCode, runs is null ? null : Text(runs.DealMode), u.WhatsApp, u.Language, u.DailyRate, u.RejectReason,
-            runs is null ? null : runs.BrokeragePerKg ?? s.Settings.BrokeragePerKg, companies.Count > 1 ? companies : []);
+            runs is null ? null : runs.BrokeragePerKg ?? s.Settings.BrokeragePerKg, companies.Count > 1 ? companies : [], runs?.Letterhead);
     }
 
     /// <summary>One company can sell and buy. It is one record, because a GST number is one company.</summary>
@@ -64,7 +64,7 @@ public static class Helpers
     public static BrokerOfferView ForBroker(Store s, Offer o)
     {
         var supplier = s.Users.First(u => u.Id == o.SupplierId);
-        return new(o.Id, o.SupplierId, supplier.Company, supplier.City, o.Grade.View(), o.QuantityKg, s.BookedKg(o), o.AskingPricePerKg, o.NegotiatedPricePerKg, o.Note, o.Open, o.CreatedAt);
+        return new(o.Id, o.SupplierId, supplier.Company, supplier.City, o.Grade.View(), o.QuantityKg, s.BookedKg(o), o.AskingPricePerKg, o.NegotiatedPricePerKg, o.Note, o.Open, o.CreatedAt, o.Certificate);
     }
 
     public static SupplierOfferView ForSupplier(Store s, Offer o) => new(o.Id, o.Grade.View(), o.QuantityKg, s.BookedKg(o), o.AskingPricePerKg, o.Note, o.Open, o.CreatedAt);

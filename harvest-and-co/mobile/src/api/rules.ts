@@ -1,6 +1,7 @@
 import { left as leftToPay, paidBy } from '../deal';
 import { indiaDate, shortfall } from '../format';
-import type { Booking, DealMode, Grade, MatchStatus, Payment, Product, Quote, Terms } from './types';
+import { tests } from '../coa';
+import type { Booking, Certificate, DealMode, Grade, Letterhead, MatchStatus, Payment, Product, Quote, Terms } from './types';
 
 /**
  * What the server refuses, for the version that keeps a real book on the phone. The words and limits follow
@@ -37,6 +38,38 @@ export const note = (text: string | null | undefined, most = 200): Problem => ((
 export const stock = (s: { grade: Grade; quantityKg: number; note: string }): Problem => quantity(s.quantityKg) ?? grade(s.grade) ?? note(s.note, 500);
 export const keepsBooked = (kg: number, booked: number): Problem => (kg < booked ? `${booked.toLocaleString('en-IN')} kg is already booked.` : null);
 export const price = (p: number): Problem => (validPrice(p) ? null : 'Enter a price per kg.');
+
+const english = (...t: (string | null)[]) => t.every((x) => x === null || /^[\x20-\x7e]*$/.test(x));
+const ENGLISH = 'Use English letters, because the certificate is in English.';
+const isDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d;
+const isMonth = (m: string | null) => m === null || isDate(`${m}-01`);
+export function certificate(c: Certificate, g: Grade): Problem {
+  if (g.product !== 'husk') return 'The certificate is for husk only for now.';
+  if (!c.batchNo.trim()) return 'Enter the batch number.';
+  if (!c.manufacturer.trim()) return "Enter the manufacturer's name.";
+  if (!c.method.trim()) return 'Enter the test method.';
+  if (c.batchNo.length > 40 || c.manufacturer.length > 100 || (c.testedBy ?? '').length > 100 || (c.reportNo ?? '').length > 40 || c.method.length > 20) return 'One of the names or numbers is too long.';
+  if (!english(c.batchNo, c.manufacturer, c.testedBy, c.reportNo, c.method)) return ENGLISH;
+  if (!isDate(c.testedOn)) return 'Enter the test date.';
+  if (c.testedOn > indiaDate()) return "The test date can't be in the future.";
+  if (!isMonth(c.mfgMonth) || !isMonth(c.expMonth)) return 'Enter the month and year.';
+  if (c.mfgMonth && c.expMonth && c.expMonth < c.mfgMonth) return 'The expiry month is before the manufacturing month.';
+  const kg = quantity(c.batchKg);
+  if (kg) return kg;
+  const all = Object.entries(c.results);
+  if (!all.length) return 'Enter at least one result.';
+  for (const [key, value] of all) {
+    const t = tests.find((x) => x.key === key);
+    const good = t && (t.kind === 'words' ? value === 'pass' || value === 'fail' : (t.kind === 'max' ? /^<?\d{1,9}(\.\d{1,3})?$/ : /^\d{1,9}(\.\d{1,3})?$/).test(value) && (t.unit !== '%' || Number(value.replace('<', '')) <= 100));
+    if (!good) return `Check the result for ${t?.name ?? 'one of the tests'}.`;
+  }
+  return null;
+}
+export function letterhead(h: Letterhead): Problem {
+  if (!h.company.trim()) return 'Enter the company name.';
+  if (h.company.length > 100 || h.address.length > 200 || h.phone.length > 40 || h.email.length > 100 || h.gstin.length > 15) return 'One of these is too long.';
+  return english(h.company, h.address, h.phone, h.email, h.gstin) ? null : ENGLISH;
+}
 
 const active = (m: Match) => m.status !== 'rejected' && m.status !== 'cancelled';
 /** A step that only makes sense at one point. `from` null means any time while the match is alive. */

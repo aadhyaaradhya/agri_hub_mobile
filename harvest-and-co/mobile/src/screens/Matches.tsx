@@ -5,6 +5,7 @@ import { ago, gradeText, quantityText, rupees } from '../format';
 import { useSession } from '../session';
 import { color } from '../theme';
 import { Button, ErrorText, Field, Press, T } from '../ui/basics';
+import { CertificateScreen } from './Certificate';
 import { Icon } from '../ui/icons';
 import { buyerLine, BuyerDealFacts, BuyerQuote, DealBody, DealForm, dealStep, QuoteForm, quoteStep } from './Deals';
 import { DealMessages } from './WhatsApp';
@@ -80,6 +81,7 @@ export function MatchSheet({ match: opened }: { match: BrokerMatch }) {
   const [feedback, setFeedback] = useState('');
   const [pricing, setPricing] = useState<'quote' | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const [papers, setPapers] = useState(false);
   const { sample } = match;
   const offer = offers.find((o) => o.id === match.offerId);
   const wish = inquiries.find((i) => i.id === match.inquiryId);
@@ -91,6 +93,7 @@ export function MatchSheet({ match: opened }: { match: BrokerMatch }) {
   const need = wish ? wish.quantityKg - wish.bookedKg : 0;
   // On a phone without a server nobody would receive a quote.
   const quotes = !isDemo || isSample() || !!match.quote;
+  if (papers && offer) return <CertificateScreen offer={offer} back={() => setPapers(false)} />;
 
   return (
     <>
@@ -151,6 +154,8 @@ export function MatchSheet({ match: opened }: { match: BrokerMatch }) {
       {open && quotes && !accepted && (pricing === 'quote'
         ? <QuoteForm match={match} done={() => setPricing(null)} />
         : <Button look="quiet" label={match.quote ? 'Send a new quote' : 'Send a price quote'} disabled={!!busy} onPress={() => setPricing('quote')} />)}
+
+      {offer?.grade.product === 'husk' && at >= 0 && <Button look="quiet" label={offer.certificate ? 'Lab certificate' : 'Add lab certificate'} disabled={!!busy} onPress={() => setPapers(true)} />}
 
       {match.status !== 'booked' && <DealMessages matchId={match.id} />}
 
