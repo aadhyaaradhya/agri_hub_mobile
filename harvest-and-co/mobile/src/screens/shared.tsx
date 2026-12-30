@@ -4,7 +4,7 @@ import { api, type PriceChange } from '../api';
 import { day, indiaDate, rupees } from '../format';
 import { useSession } from '../session';
 import { color } from '../theme';
-import { buzz, T, useOnEdit } from '../ui/basics';
+import { buzz, Press, T, useOnEdit } from '../ui/basics';
 
 /** Runs a sheet's action: busy state, error text, buzz, then closes the sheet if asked to. */
 export function useAction(close?: () => void) {
@@ -40,22 +40,24 @@ export function Fact({ label, value }: { label: string; value: string }) {
 
 const priceNames: Record<string, string> = { askingPricePerKg: 'Supplier asks', negotiatedPricePerKg: 'Negotiated price', buyerPricePerKg: 'Buyer offers', buyPricePerKg: 'You buy at', sellPricePerKg: 'You sell at', 'quote.pricePerKg': 'Your quote' };
 
-/** How the prices of these records moved, newest first. Shows nothing until a price has changed. */
+/** The last price change on these records, and all of them after a tap, newest first. Shows nothing until a price has changed. */
 export function PriceHistory({ ids }: { ids: string[] }) {
   // The lists are new after every action, which is when a price may have moved.
   const { offers, inquiries, matches } = useSession();
   const [changes, setChanges] = useState<PriceChange[]>([]);
+  const [all, setAll] = useState(false);
   useEffect(() => {
     let here = true;
-    Promise.all(ids.map((id) => api.priceHistory(id))).then((all) => { if (here) setChanges(all.flat().filter((c) => priceNames[c.field]).sort((a, b) => b.at.localeCompare(a.at))); }).catch(() => {});
+    Promise.all(ids.map((id) => api.priceHistory(id))).then((found) => { if (here) setChanges(found.flat().filter((c) => priceNames[c.field]).sort((a, b) => b.at.localeCompare(a.at))); }).catch(() => {});
     return () => { here = false; };
   }, [ids.join(), offers, inquiries, matches]);
   if (!changes.length) return null;
   const price = (p: number | null) => (p === null ? 'none' : rupees(p));
   return (
     <View>
-      <T size={20} weight="bold">Price history</T>
-      {changes.map((c, i) => <Fact key={i} label={`${day(indiaDate((Date.now() - Date.parse(c.at)) / 86_400_000))}, ${priceNames[c.field].toLowerCase()}`} value={`${price(c.from)} → ${price(c.to)}`} />)}
+      <T size={20} weight="bold">{all ? 'Price history' : 'Last price change'}</T>
+      {(all ? changes : changes.slice(0, 1)).map((c, i) => <Fact key={i} label={`${day(indiaDate((Date.now() - Date.parse(c.at)) / 86_400_000))}, ${priceNames[c.field].toLowerCase()}`} value={`${price(c.from)} → ${price(c.to)}`} />)}
+      {changes.length > 1 && <Press onPress={() => setAll(!all)} style={{ minHeight: 44, justifyContent: 'center' }}><T size={16} weight="semibold" tone={color.peacock}>{all ? 'Show only the last change' : `See full price history (${changes.length})`}</T></Press>}
     </View>
   );
 }
