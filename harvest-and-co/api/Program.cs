@@ -294,9 +294,10 @@ signedIn.MapPost("/inquiries", (InquiryRequest body, ClaimsPrincipal who, Store 
     if (QuantityError(body.QuantityKg) is { } error) return Problem(error);
     if (GradeRules.Parse(body.Grade, out var grade) is { } gradeError) return Problem(gradeError);
     if (body.Note?.Length > 500) return Problem("Keep the details under 500 characters.");
+    if (body.BuyerPricePerKg is { } price && !ValidPrice(price)) return Problem("Enter a price per kg.");
     var buyer = me.Is(Role.Buyer) ? me : PartyFor(s, me, body.BuyerId, Role.Buyer);
     if (buyer is null) return Problem("Choose one of your approved buyers.");
-    var inquiry = new Inquiry { BrokerId = buyer.BrokerId!.Value, BuyerId = buyer.Id, Grade = grade, QuantityKg = body.QuantityKg, Note = NullIfEmpty(body.Note) };
+    var inquiry = new Inquiry { BrokerId = buyer.BrokerId!.Value, BuyerId = buyer.Id, Grade = grade, QuantityKg = body.QuantityKg, Note = NullIfEmpty(body.Note), BuyerPricePerKg = me.Is(Role.Broker) ? body.BuyerPricePerKg : null };
     s.Inquiries.Add(inquiry);
     Notify.DemandAdded(s, inquiry, byBroker: me.Is(Role.Broker));
     return me.Is(Role.Broker) ? Results.Ok(InquiryForBroker(s, inquiry)) : Results.Ok(InquiryForBuyer(s, inquiry));
@@ -309,10 +310,11 @@ signedIn.MapPut("/inquiries/{id:guid}", (Guid id, InquiryRequest body, ClaimsPri
     if (QuantityError(body.QuantityKg) is { } error) return Problem(error);
     if (GradeRules.Parse(body.Grade, out var grade) is { } gradeError) return Problem(gradeError);
     if (body.Note?.Length > 500) return Problem("Keep the details under 500 characters.");
+    if (body.BuyerPricePerKg is { } price && !ValidPrice(price)) return Problem("Enter a price per kg.");
     if (body.QuantityKg < s.BookedKg(inquiry)) return Problem($"{s.BookedKg(inquiry):N0} kg is already booked.");
     if (grade != inquiry.Grade && s.Matches.Exists(m => m.InquiryId == id && Matching.IsActive(m)))
         return Problem("This demand already has a match, so its type and purity can't change. Close it and add a new one.");
-    (inquiry.Grade, inquiry.QuantityKg, inquiry.Note) = (grade, body.QuantityKg, NullIfEmpty(body.Note));
+    (inquiry.Grade, inquiry.QuantityKg, inquiry.Note, inquiry.BuyerPricePerKg) = (grade, body.QuantityKg, NullIfEmpty(body.Note), body.BuyerPricePerKg);
     return Results.Ok(InquiryForBroker(s, inquiry));
 }));
 
@@ -325,6 +327,10 @@ signedIn.MapPost("/inquiries/{id:guid}/close", (Guid id, ClaimsPrincipal who, St
     CancelUnbooked(s, m => m.InquiryId == id);
     return Results.NoContent();
 }));
+
+// How the prices of one lot, inquiry or match moved.
+signedIn.MapGet("/price-history/{id:guid}", (Guid id, ClaimsPrincipal who, Store store) => store.Read(s =>
+    Actor(s, who) is { } me && me.Is(Role.Broker) ? Results.Ok(s.PriceHistory(me, id).ToList()) : Forbidden()));
 
 // ---------- Market totals: quantity and grade only ----------
 

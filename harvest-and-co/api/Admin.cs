@@ -70,9 +70,10 @@ public static class Admin
     {
         var http = context.HttpContext;
         if (HttpMethods.IsGet(http.Request.Method)) return await next(context);
+        var store = http.RequestServices.GetRequiredService<Store>();
+        History.Person.Value = store.Read(s => Self(s, http.User)?.Name);
         var route = $"{http.Request.Method} {(http.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText?.TrimStart('/')}";
         if (!Actions.TryGetValue(route, out var action)) return await next(context);
-        var store = http.RequestServices.GetRequiredService<Store>();
         var id = Guid.TryParse(http.Request.RouteValues["id"]?.ToString(), out var found) ? found : (Guid?)null;
         // Written before the change, while what is about to be removed or replaced is still there.
         var detail = store.Read(s => Describe(s, id, http.Request.RouteValues["paymentId"]?.ToString(), context.Arguments));

@@ -30,6 +30,7 @@ public class PostgresStorage : IStorage
         Of("sessions", d => d.Sessions, x => x.TokenHash),
         Of("log", d => d.Log, x => x.Id.ToString()),
         Of("settings", d => d.Settings, _ => "app"),
+        Of("changes", d => d.Changes, x => x.Id.ToString()),
     ];
 
     static string Create(IEnumerable<Table> tables) => string.Join("\n", tables.Select(t => $"create table {t.Name} (id text primary key, seq bigint generated always as identity, data jsonb not null, updated_at timestamptz not null default now());"));
@@ -52,6 +53,7 @@ public class PostgresStorage : IStorage
         Create(Tables[10..12]),
         // One person can run several companies, so only the GST number is unique.
         "drop index users_phone; create index users_phone on users ((data->>'Phone'));",
+        Create(Tables[12..13]) + " create index changes_record on changes ((data->>'RecordId')); create index changes_field on changes ((data->>'Field'));",
     ];
 
     readonly NpgsqlDataSource _source;

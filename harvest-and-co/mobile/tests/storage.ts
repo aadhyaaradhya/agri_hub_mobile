@@ -90,6 +90,23 @@ const by = (key: string, value: string) => judge(tests.find((t) => t.key === key
 check('exactly on the limit is within it', by('purity', '98') === 'in' && by('purity', '97.99') === 'out' && by('moisture', '10') === 'in' && by('moisture', '10.01') === 'out' && by('lead', '<3') === 'in' && by('lead', '<3.1') === 'unclear' && by('swell', '39.9') === 'out');
 check('curly quotes, dashes and accents become plain', plain('  Café “A” – B’s ') === 'Cafe "A" - B\'s');
 
+// ---------- Nothing that was replaced is forgotten ----------
+type Kept = { kind: string; id: string; field: string; from: unknown; to: unknown };
+const past = () => (JSON.parse(backupText()) as { book: { history: Kept[] } }).book.history;
+const move = (kind: string, field: string) => past().filter((c) => c.kind === kind && c.field === field).map((c) => [c.from, c.to]);
+const wishId = (await api.inquiries())[0].id;
+for (const p of [145, 142, 142]) await api.updateOffer(lotId, { grade: husk, quantityKg: 1000, askingPricePerKg: p, note: '' });
+for (const p of [138, 140.5, null]) await api.updateInquiry(wishId, { grade: husk, quantityKg: 1000, note: '', buyerPricePerKg: p });
+check('every asking price is kept, and saving the same one adds nothing', JSON.stringify(move('supply', 'askingPricePerKg')) === '[[100,145],[145,142]]');
+check("every buyer's price is kept", JSON.stringify((await api.priceHistory(wishId)).map((c) => [c.from, c.to])) === '[[null,138],[138,140.5],[140.5,null]]');
+check("a wrong buyer's price is refused and not written down", !!(await throws(() => api.updateInquiry(wishId, { grade: husk, quantityKg: 1000, note: '', buyerPricePerKg: -1 }))) && move('demand', 'buyerPricePerKg').length === 3);
+await api.dispatch(m, { transport: 'GJ 02', withoutAdvance: false }); await api.markDelivered(m);
+await api.removePayment(m, (await api.brokerMatches())[0].deal!.payments[0].id); await api.addPayment(m, pay);
+check('each step of a deal is kept', JSON.stringify(move('match', 'status')) === '[["matched","approved"],["approved","booked"]]' && move('match', 'deal.sellPricePerKg')[0][1] === 110 && move('match', 'deal.transport').length === 1 && move('match', 'deal.deliveredOn').length === 1);
+check('a payment that was removed is still on record', JSON.stringify(move('match', 'deal.payments').map(([a, b]) => [(a as unknown[] ?? []).length, (b as unknown[]).length])) === '[[0,0],[0,1],[1,0],[0,1]]');
+check('what the app works out by itself is not', !past().some((c) => /bookedKg|Company|City/.test(c.field)));
+check('a book from before the history still opens, and starts one', (() => { const x = JSON.parse(backupText()); delete x.book.history; for (const i of x.book.inquiries) delete i.buyerPricePerKg; return readBackup(JSON.stringify(x)).demands === 1; })());
+
 // ---------- Going back and forth ----------
 const before = JSON.stringify((JSON.parse(backupText()) as { book: unknown }).book);
 await openSample();
@@ -114,7 +131,7 @@ const bad: [string, string][] = [
   ['a missing person', hostile((x) => { x.people = []; })], ['a lot that is gone', hostile((x) => { x.offers = []; })], ['people as text', hostile((x) => { x.people = 'x'; })],
   ['a person without a name', hostile((x) => { delete x.people[0].company; })], ['an amount as text', hostile((x) => { x.matches[0].deal.payments[0].amount = '1'; })],
   ['an unknown status', hostile((x) => { x.matches[0].status = 'boom'; })], ['a deal without prices', hostile((x) => { x.matches[0].deal.sellPricePerKg = null; })], ['a booked match without a deal', hostile((x) => { x.matches[0].deal = null; })],
-  ['the same id twice', hostile((x) => { x.people.push({ ...x.people[0] }); })], ['an id counter that goes back', hostile((x) => { x.nextId = 1; })], ['no contact settings', hostile((x) => { x.contacts = []; })], ['a damaged certificate', hostile((x) => { x.offers[0].certificate.results = { purity: 'x' }; })], ['a certificate without results', hostile((x) => { delete x.offers[0].certificate.results; })], ['a wrong heading', hostile((x) => { x.owner.letterhead = { company: 5 }; })], ['a wrong grade', hostile((x) => { x.offers[0].grade = null; })], ['a wrong date', hostile((x) => { x.people[0].createdAt = 5; })],
+  ['the same id twice', hostile((x) => { x.people.push({ ...x.people[0] }); })], ['an id counter that goes back', hostile((x) => { x.nextId = 1; })], ['no contact settings', hostile((x) => { x.contacts = []; })], ['a damaged certificate', hostile((x) => { x.offers[0].certificate.results = { purity: 'x' }; })], ['a certificate without results', hostile((x) => { delete x.offers[0].certificate.results; })], ['a wrong heading', hostile((x) => { x.owner.letterhead = { company: 5 }; })], ['a wrong grade', hostile((x) => { x.offers[0].grade = null; })], ['a wrong date', hostile((x) => { x.people[0].createdAt = 5; })], ['a damaged history', hostile((x) => { x.history[0].at = 'x'; })], ["a buyer's price as text", hostile((x) => { x.inquiries[0].buyerPricePerKg = '5'; })],
 ];
 for (const [name, text] of bad) check(`a backup with ${name} is refused`, !!(await throws(() => readBackup(text))));
 check('and the book is untouched by all of that', JSON.stringify((JSON.parse(backupText()) as { book: unknown }).book) === before);

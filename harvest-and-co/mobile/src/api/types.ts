@@ -97,7 +97,12 @@ export type Inquiry = {
   buyerId?: string;
   buyerCompany?: string;
   buyerCity?: string;
+  /** What the buyer told the broker they would pay. */
+  buyerPricePerKg?: number | null;
 };
+
+/** A price that was corrected or bargained. For the broker only. `by` is null when nobody was signed in. */
+export type PriceChange = { at: string; by: string | null; field: string; from: number | null; to: number | null };
 
 export type GradeTotal = { product: Product; purity: number | null; supplyKg: number; demandKg: number };
 export type Market = { supplyKg: number; demandKg: number; grades: GradeTotal[] };
@@ -246,7 +251,7 @@ export interface Api {
   decide(id: string, approve: boolean, reason?: string): Promise<void>;
   offers(): Promise<Offer[]>;
   updateOffer(id: string, body: { grade: Grade; quantityKg: number; askingPricePerKg: number; note: string }): Promise<void>;
-  updateInquiry(id: string, body: { grade: Grade; quantityKg: number; note: string }): Promise<void>;
+  updateInquiry(id: string, body: { grade: Grade; quantityKg: number; note: string; buyerPricePerKg?: number | null }): Promise<void>;
   addOffer(body: { supplierId?: string; grade: Grade; quantityKg: number; askingPricePerKg: number; note: string }): Promise<void>;
   setNegotiatedPrice(id: string, pricePerKg: number | null): Promise<void>;
   /** Null removes it. Husk only. */
@@ -254,8 +259,10 @@ export interface Api {
   setLetterhead(head: Letterhead): Promise<void>;
   closeOffer(id: string): Promise<void>;
   inquiries(): Promise<Inquiry[]>;
-  addInquiry(body: { buyerId?: string; grade: Grade; quantityKg: number; note: string }): Promise<void>;
+  addInquiry(body: { buyerId?: string; grade: Grade; quantityKg: number; note: string; buyerPricePerKg?: number | null }): Promise<void>;
   closeInquiry(id: string): Promise<void>;
+  /** How the prices of one lot, demand or match moved, oldest first. */
+  priceHistory(id: string): Promise<PriceChange[]>;
   market(): Promise<Market>;
   candidates(inquiryId: string): Promise<Candidate[]>;
   buyersFor(offerId: string): Promise<Wanted[]>;

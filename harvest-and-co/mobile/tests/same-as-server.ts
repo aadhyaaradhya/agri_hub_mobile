@@ -25,7 +25,7 @@ const login = async (number: string) => { const api = httpApi(url); await api.ve
 
 type Pair = [local: string, server: string];
 const known: Record<'suppliers' | 'buyers' | 'lots' | 'wishes' | 'matches', Pair[]> = { suppliers: [], buyers: [], lots: [], wishes: [], matches: [] };
-let booked = 0, closed = 0;
+let booked = 0, closed = 0, moved = 0;
 let done = 0, refused = 0, differences = 0;
 const words = new Map<string, number>();
 
@@ -57,7 +57,7 @@ async function picture(api: Api, side: 0 | 1) {
   return {
     people: people.map((p) => [p.role, p.status, p.name, p.company, p.city, p.gstin, p.phone, p.earlier ?? []]).sort(),
     offers: offers.map((o) => [nr('lots', o.id), o.grade, o.quantityKg, o.bookedKg, o.askingPricePerKg, o.negotiatedPricePerKg ?? null, o.note, o.open, o.certificate ?? null, o.supplierCompany, o.supplierCity]).sort((a, b) => Number(a[0]) - Number(b[0])),
-    wishes: wishes.map((i) => [nr('wishes', i.id), i.grade, i.quantityKg, i.bookedKg, i.note, i.open, i.buyerCompany, i.buyerCity]).sort((a, b) => Number(a[0]) - Number(b[0])),
+    wishes: wishes.map((i) => [nr('wishes', i.id), i.grade, i.quantityKg, i.bookedKg, i.note, i.open, i.buyerCompany, i.buyerCity, i.buyerPricePerKg ?? null]).sort((a, b) => Number(a[0]) - Number(b[0])),
     matches: matches.map((m) => ({
       nr: nr('matches', m.id), lot: nr('lots', m.offerId), wish: nr('wishes', m.inquiryId), kg: m.quantityKg, status: m.status, courier: m.courier, feedback: m.feedback, price: n(m.pricePerKg), mine: [m.buyPricePerKg ?? null, m.sellPricePerKg ?? null], sent: m.sampleSent, sample: m.sample?.status ?? null,
       quote: m.quote && [m.quote.quantityKg, m.quote.pricePerKg, m.quote.brokeragePerKg, n(m.quote.total), m.quote.status],
@@ -119,11 +119,11 @@ for (let round = 0; round < rounds; round++) {
       ok = await both(kind, (a, i) => a.setCertificate(l[i], b), local, server, b);
     } else if (kind === 'uncoa') { const l = id('lots'); if (random() < 0.4) ok = await both(kind, (a, i) => a.setCertificate(l[i], null), local, server, l);
     } else if (kind === 'heading') { const b = { company: often(() => ' Harvest & Co. ', ['', ' ', 'x'.repeat(101), 'હાર્વેસ્ટ']), address: often(() => pick(['', 'Unjha']), ['x'.repeat(201)]), phone: often(() => '+91 98', ['x'.repeat(41)]), email: often(() => '', ['x'.repeat(101), '“a”']), gstin: often(() => '', ['x'.repeat(16)]) }; ok = await both(kind, (a) => a.setLetterhead(b), local, server, b);
-    } else if (kind === 'editWish') { const l = id('wishes'), now = (await local.inquiries()).find((x) => x.id === l[0]), b = { grade: random() < 0.6 && now ? now.grade : grade(), quantityKg: random() < 0.3 && now ? Math.max(1, now.bookedKg - pick([0, 1])) : kg(), note: text(500) }; ok = await both(kind, (a, i) => a.updateInquiry(l[i], b), local, server, b);
+    } else if (kind === 'editWish') { const l = id('wishes'), now = (await local.inquiries()).find((x) => x.id === l[0]), b = { grade: random() < 0.6 && now ? now.grade : grade(), quantityKg: random() < 0.3 && now ? Math.max(1, now.bookedKg - pick([0, 1])) : kg(), note: text(500), buyerPricePerKg: random() < 0.3 ? null : price() }; ok = await both(kind, (a, i) => a.updateInquiry(l[i], b), local, server, b);
     } else if (kind === 'role') { const s = id(pick(['suppliers', 'buyers'] as const)), r = pick(['supplier', 'buyer', 'both', 'both', 'broker' as never]);
       ok = await both(kind, (a, i) => a.setPersonRole(s[i], r), local, server, r);
     } else if (kind === 'lot') { const s = id('suppliers'), b = { grade: grade(), quantityKg: kg(), askingPricePerKg: price(), note: text(500) }; ok = await both(kind, (a, i) => a.addOffer({ ...b, supplierId: s[i] }), local, server, b);
-    } else if (kind === 'wish') { const s = id('buyers'), b = { grade: grade(), quantityKg: kg(), note: text(500) }; ok = await both(kind, (a, i) => a.addInquiry({ ...b, buyerId: s[i] }), local, server, b);
+    } else if (kind === 'wish') { const s = id('buyers'), b = { grade: grade(), quantityKg: kg(), note: text(500), buyerPricePerKg: random() < 0.3 ? null : price() }; ok = await both(kind, (a, i) => a.addInquiry({ ...b, buyerId: s[i] }), local, server, b);
     } else if (kind === 'match') { let l = id('lots'); const w = id('wishes'), lower = random() < 0.6; let q = kg();
       if (random() < sense) { const c = (await local.candidates(w[0]).catch(() => [])).filter((x) => x.fits); if (c.length) { const best = pick(c); l = known.lots.find((k) => k[0] === best.offer.id) ?? l; const want = (await local.inquiries()).find((x) => x.id === w[0])!; q = Math.max(1, Math.min(best.leftKg, want.quantityKg - want.bookedKg, pick([1_000, 7_000, 12_345]))); } } ok = await both(kind, (a, i) => a.addMatch({ offerId: l[i], inquiryId: w[i], quantityKg: q, acceptLowerGrade: lower }), local, server, { q, lower });
     } else if (kind === 'prices') { const now = (await local.brokerMatches()).find((x) => x.id === m[0]); const b = { quantityKg: random() < 0.7 && now ? now.quantityKg : kg(), buyPricePerKg: random() < 0.2 ? null : price(), sellPricePerKg: random() < 0.2 ? null : price() }; ok = await both(kind, (a, i) => a.setPrices(m[i], b), local, server, b);
@@ -160,9 +160,15 @@ for (let round = 0; round < rounds; round++) {
     }
     if (differences >= 6) { console.log('Stopping after six differences.'); process.exit(1); }
   }
+  for (const where of ['lots', 'wishes', 'matches'] as const) for (const pair of known[where]) {
+    // Prices that changed in one step have no order among themselves.
+    const [x, y] = (await Promise.all([local.priceHistory(pair[0]), server.priceHistory(pair[1])])).map((all) => all.map((c) => flat([c.field, c.from, c.to])).sort().join());
+    if (x) moved++;
+    if (x !== y) { differences++; console.log(`DIFFERENT price history of ${where} in round ${round}\n   phone:  ${x}\n   server: ${y}`); }
+  }
   for (const x of await local.brokerMatches()) if (x.deal) { booked++; if (x.deal.stage === 'closed') closed++; }
 }
-console.log(`Deals: ${booked} booked, ${closed} finished and fully paid`);
+console.log(`Deals: ${booked} booked, ${closed} finished and fully paid. ${moved} price histories compared`);
 console.log(`${rounds * moves} moves: ${done} accepted by both, ${refused} refused by both, ${differences} differences`);
 console.log('Accepted:', Object.fromEntries(words));
 process.exit(differences ? 1 : 0);

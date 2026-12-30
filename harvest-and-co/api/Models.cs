@@ -78,7 +78,7 @@ public class Offer
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
 }
 
-/// <summary>A buyer's requirement. It has no price: buyers ask, the broker decides.</summary>
+/// <summary>A buyer's requirement. A buyer never enters or sees a price: buyers ask, the broker decides.</summary>
 public class Inquiry
 {
     public Guid Id { get; init; } = Guid.NewGuid();
@@ -88,6 +88,9 @@ public class Inquiry
     /// <summary>Purity here is the lowest the buyer accepts.</summary>
     public required Grade Grade { get; set; }
     public required long QuantityKg { get; set; }
+
+    /// <summary>What the buyer told the broker they would pay. Seen by the broker only.</summary>
+    public decimal? BuyerPricePerKg { get; set; }
     public string? Note { get; set; }
     public bool Open { get; set; } = true;
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;

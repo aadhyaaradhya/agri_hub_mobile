@@ -298,6 +298,24 @@ await part('correct what was entered', async () => {
 
 async function toBooking() { await tab('Demand'); await row(buyerName); await tap('Find supply'); await sleep(400); await p.getByText('Shree Supplier').first().click(); await sleep(200); await tap('Save, not final yet'); await sleep(700); }
 
+await part('price history', async () => {
+  await phone(people);
+  await addLot(5, 145);
+  await tab('Home'); await tap('Add demand'); await p.getByRole('button', { name: new RegExp(buyerName) }).last().click(); await tap('98%'); await type("Buyer's price", '138.505'); ok("buyer's price keeps two decimals", (await valueOf("Buyer's price")) === '138.50'); await fits("demand with the buyer's price"); await shot('demand-price'); await tap('Add demand'); await sleep(700);
+  ok("buyer's price saved", (await wishes())[0].buyerPricePerKg === 138.5);
+  await tab('Supply'); await row('Shree Supplier'); ok('nothing to show before a price changes', !(await words()).includes('Price history'));
+  await tap('Edit this lot'); await type('Asking price', '142'); await tap('Save changes'); await sleep(600);
+  await row('Shree Supplier'); ok('the old price is still there', await sees('₹145 → ₹142')); await fits('lot with history'); await close();
+  await tab('Demand'); await row(buyerName); ok("buyer's price is shown", await sees('₹138.50 per kg')); await tap('Edit this demand'); ok('and filled in for editing', (await valueOf("Buyer's price")) === '138.5'); await type("Buyer's price", ''); await tap('Save changes'); await sleep(600);
+  ok('it can be emptied', (await wishes())[0].buyerPricePerKg === null); await row(buyerName); await tap('Edit this demand'); await type("Buyer's price", '140'); await tap('Save changes'); await sleep(600);
+  await row(buyerName); ok('each step is listed', await sees('₹138.50 → none') && await sees('none → ₹140')); await shot('demand-history');
+  await tap('Find supply'); await sleep(500); await p.getByText('Shree Supplier').last().click(); await sleep(300); ok("buyer's price is next to your prices", await sees("Buyer's price")); await fits('find supply with prices');
+  await type('You buy at', '141'); await type('You sell at', '143'); await tap('Save, not final yet'); await sleep(900);
+  await tab('Deals'); await row('Shree Supplier'); await type('You sell at', '142.5'); await tap('Save, not final yet'); await sleep(900);
+  ok('the deal shows your bargaining and theirs', await sees('₹143 → ₹142.50') && await sees('₹145 → ₹142') && await sees('none → ₹140')); await field('You sell at').scrollIntoViewIfNeeded(); await p.getByText('Price history').scrollIntoViewIfNeeded(); await fits('deal with history'); await shot('deal-history');
+  await close(); await restart(); await tab('Supply'); await row('Shree Supplier'); ok('kept after a restart', await sees('₹145 → ₹142'));
+});
+
 await part('whole deal as trader', async () => {
   await phone(stocked); await toBooking(); await openDeal();
   await twice('Ask supplier for a sample'); ok('one sample asked for', (await book()).samples.length === 1);

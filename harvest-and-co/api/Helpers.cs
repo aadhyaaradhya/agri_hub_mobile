@@ -72,7 +72,7 @@ public static class Helpers
     public static BrokerInquiryView InquiryForBroker(Store s, Inquiry i)
     {
         var buyer = s.Users.First(u => u.Id == i.BuyerId);
-        return new(i.Id, i.BuyerId, buyer.Company, buyer.City, i.Grade.View(), i.QuantityKg, s.BookedKg(i), i.Note, i.Open, i.CreatedAt);
+        return new(i.Id, i.BuyerId, buyer.Company, buyer.City, i.Grade.View(), i.QuantityKg, s.BookedKg(i), i.Note, i.Open, i.CreatedAt, i.BuyerPricePerKg);
     }
 
     public static BuyerInquiryView InquiryForBuyer(Store s, Inquiry i) => new(i.Id, i.Grade.View(), i.QuantityKg, s.BookedKg(i), i.Note, i.Open, i.CreatedAt);

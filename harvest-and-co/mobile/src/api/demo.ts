@@ -3,6 +3,7 @@ import { dealView, moneyView } from '../deal';
 import { demoMessages, say, takeAnswer } from './demoMessages';
 import { demoRates, putRates, takeRates } from './demoRates';
 import { chooseBook, chosenBook, clearSample, loadLocal, saveLocal, type Book } from './device';
+import { differences, isPrice, type Change } from './history';
 import * as rules from './rules';
 import type { Api, Booking, Contact, BrokerMatch, BuyerMatch, Grade, GradeTotal, Inquiry, MatchStatus, Me, Offer, Payment, Person, Product, Quote, Sample, Wanted } from './types';
 
@@ -42,7 +43,7 @@ const offer = (o: Partial<StoredOffer> & { supplierId: string; grade: Grade; qua
 };
 const inquiry = (i: Partial<StoredInquiry> & { buyerId: string; grade: Grade; quantityKg: number }): StoredInquiry => {
   const p = people.find((x) => x.id === i.buyerId)!;
-  return { id: id(), note: null, open: true, bookedKg: 0, createdAt: new Date().toISOString(), buyerCompany: p.company, buyerCity: p.city, ...i };
+  return { id: id(), note: null, open: true, bookedKg: 0, createdAt: new Date().toISOString(), buyerPricePerKg: null, buyerCompany: p.company, buyerCity: p.city, ...i };
 };
 
 const g = (product: Product, purity: number | null = null, mesh: number | null = null): Grade => ({ product, purity, mesh });
@@ -102,8 +103,23 @@ const owner: Me = {
 const contacts = new Map<string, Contact>(people.map((p) => [p.phone, { whatsApp: true, dailyRate: true, language: p.gstin.startsWith('24') ? 'gu' : p.gstin.startsWith('08') ? 'hi' : 'en' }]));
 contacts.set(owner.phone, { whatsApp: true, language: 'gu', dailyRate: true });
 
+/** Every value that was ever replaced (history.ts). It only grows. */
+const history: Change[] = [];
+/** Each record as it was last written down. */
+let seen = new Map<string, string>();
+const tracked = () => ([['supply', offers], ['demand', inquiries], ['match', matches], ['sample', samples]] as const).flatMap(([kind, list]) => list.map((x) => ({ kind, id: x.id, text: JSON.stringify(x) })));
+const watch = () => { seen = new Map(tracked().map((x) => [x.id, x.text])); };
+function record() {
+  const at = new Date().toISOString();
+  for (const { kind, id, text } of tracked()) {
+    const old = seen.get(id);
+    if (old !== undefined && old !== text) for (const d of differences(JSON.parse(old), JSON.parse(text))) history.push({ at, kind, id, ...d });
+    seen.set(id, text);
+  }
+}
+
 /** Everything a person can change, as it is written to the phone. */
-const snapshot = () => ({ phone, nextId, people, offers, inquiries, samples, matches, owner, contacts: [...contacts], messages: demoMessages, rates: takeRates() });
+const snapshot = () => ({ phone, nextId, people, offers, inquiries, samples, matches, owner, contacts: [...contacts], messages: demoMessages, rates: takeRates(), history });
 type Snapshot = ReturnType<typeof snapshot>;
 const refill = <T,>(list: T[], from: T[]) => { list.length = 0; for (const x of from) list.push(x); };
 function put(s: Snapshot) {
@@ -114,12 +130,15 @@ function put(s: Snapshot) {
   contacts.clear();
   for (const [number, contact] of s.contacts) contacts.set(number, contact);
   putRates(s.rates);
+  // Books from before 1.7.0 have no history yet.
+  refill(history, s.history ?? []);
+  watch();
 }
 let phone = '';
 /** The sample as it was before anyone changed it. */
 let fresh = '';
 let book: Book = 'sample';
-const keep = () => saveLocal(book, snapshot());
+const keep = () => { record(); return saveLocal(book, snapshot()); };
 
 /** True while the lists hold the invented companies, so the screens can say so. */
 export const isSampleBook = () => book === 'sample';
@@ -131,7 +150,7 @@ export async function startBook(o: { name: string; company: string; phone: strin
   if (await loadLocal<Snapshot>('own')) throw new Error('This phone already has a book. Open that one.');
   book = 'own';
   put({ phone: o.phone, nextId: 1, people: [], offers: [], inquiries: [], samples: [], matches: [], owner: { ...owner, ...o, roles: ['broker'], brokerCode: null, dealMode: 'trader', letterhead: null, brokeragePerKg: null },
-    contacts: [[o.phone, { whatsApp: false, dailyRate: false, language: 'gu' }]], messages: [], rates: { cards: [], sources: [], reports: [], nextReport: 1 } });
+    contacts: [[o.phone, { whatsApp: false, dailyRate: false, language: 'gu' }]], messages: [], rates: { cards: [], sources: [], reports: [], nextReport: 1 }, history: [] });
   await keep();
   await chooseBook('own');
 }
@@ -185,13 +204,14 @@ function wellFormed(s: Snapshot): boolean {
   return phones.has(s.owner.phone) && (!s.owner.letterhead || rules.letterhead(s.owner.letterhead) === null)
     && s.people.every((p) => partyRoles.includes(p.role) && ['approved', 'pending', 'rejected'].includes(p.status) && [p.name, p.company, p.city, p.gstin, p.phone].every(filled) && phones.has(p.phone) && date(p.createdAt) && (p.earlier === undefined || p.earlier.every((e) => filled(e.company) && filled(e.gstin) && date(e.until))))
     && s.offers.every((o) => person(o.supplierId) && gradeOk(o.grade) && amount(o.quantityKg) && amount(o.askingPricePerKg) && amount(o.bookedKg) && (o.negotiatedPricePerKg === null || amount(o.negotiatedPricePerKg)) && (!o.certificate || rules.certificate(o.certificate, o.grade) === null) && filled(o.supplierCompany) && typeof o.open === 'boolean' && maybe(o.note) && date(o.createdAt))
-    && s.inquiries.every((i) => person(i.buyerId) && gradeOk(i.grade) && amount(i.quantityKg) && amount(i.bookedKg) && filled(i.buyerCompany) && typeof i.open === 'boolean' && maybe(i.note) && date(i.createdAt))
+    && s.inquiries.every((i) => person(i.buyerId) && gradeOk(i.grade) && amount(i.quantityKg) && amount(i.bookedKg) && filled(i.buyerCompany) && rules.maybePrice(i.buyerPricePerKg) === null && typeof i.open === 'boolean' && maybe(i.note) && date(i.createdAt))
     && s.samples.every((x) => filled(x.id) && lot(x.offerId) && ['requested', 'sent', 'received'].includes(x.status) && filled(x.code) && date(x.requestedAt))
     && s.matches.every((m) => lot(m.offerId) && wish(m.inquiryId) && ['matched', 'samplesent', 'approved', 'rejected', 'booked', 'cancelled'].includes(m.status) && amount(m.quantityKg) && [m.buyPricePerKg, m.sellPricePerKg].every((x) => x === undefined || x === null || amount(x)) && date(m.createdAt) && (m.sentAt === null || date(m.sentAt)) && maybe(m.courier) && maybe(m.feedback)
       && (m.deal ? dealOk(m.deal) : m.status !== 'booked') && (!m.quote || (amount(m.quote.pricePerKg) && amount(m.quote.brokeragePerKg) && amount(m.quote.total) && date(m.quote.validUntil))))
     && s.messages.every((m) => [m.id, m.text, m.to].every(text) && Array.isArray(m.buttons) && Array.isArray(m.keys) && date(m.createdAt))
     && s.rates.sources.every((x) => filled(x.id) && filled(x.name)) && s.rates.reports.every((r) => filled(r.id) && amount(r.pricePerKg))
-    && s.rates.cards.every((c) => date(c.date) && c.lines.every((l) => [l.low, l.middle, l.high].every(amount)));
+    && s.rates.cards.every((c) => date(c.date) && c.lines.every((l) => [l.low, l.middle, l.high].every(amount)))
+    && (s.history === undefined || (Array.isArray(s.history) && s.history.every((c) => date(c.at) && [c.kind, c.id, c.field].every(filled) && (!isPrice(c.field) || [c.from, c.to].every((x) => x === null || amount(x))))));
 }
 
 /** Reads a backup without changing anything, so the person can see what is in it first. */
@@ -254,14 +274,14 @@ const checks: { [K in keyof Api]?: (...a: Parameters<Api[K]>) => rules.Problem }
       ?? (!sameGrade(o.grade, b.grade) && (samples.some((x) => x.offerId === offerId) || matches.some((m) => m.offerId === offerId && !ended(m))) ? "This lot already has a sample or a match, so its type and purity can't change. Close it and add a new one." : null)
       ?? (o.certificate && b.grade.product !== 'husk' ? 'This lot has a lab certificate, so it stays husk.' : null); },
   updateInquiry: (inquiryId, b) => { const i = byId(inquiries, inquiryId);
-    return !i?.open ? NONE : rules.stock(b) ?? rules.keepsBooked(b.quantityKg, i.bookedKg)
+    return !i?.open ? NONE : rules.stock(b) ?? rules.maybePrice(b.buyerPricePerKg) ?? rules.keepsBooked(b.quantityKg, i.bookedKg)
       ?? (!sameGrade(i.grade, b.grade) && matches.some((m) => m.inquiryId === inquiryId && !ended(m)) ? "This demand already has a match, so its type and purity can't change. Close it and add a new one." : null); },
   setPersonRole: (personId, role) => (!partyRoles.includes(role) ? 'Choose supplier, buyer or both.' : byId(people, personId)?.status !== 'approved' ? NONE
     : role === 'buyer' && offers.some((o) => o.supplierId === personId) ? 'They have supply in your book, so they stay a supplier.'
       : role === 'supplier' && inquiries.some((i) => i.buyerId === personId) ? 'They have demand in your book, so they stay a buyer.' : null),
   decide: (personId) => { const p = byId(people, personId); return !p ? NONE : p.status !== 'pending' ? 'This request has already been decided.' : null; },
   addOffer: (b) => rules.stock(b) ?? (rules.validPrice(b.askingPricePerKg) ? null : 'Enter the asking price per kg.') ?? (partyOk(b.supplierId, 'supplier') ? null : 'Choose one of your approved suppliers.'),
-  addInquiry: (b) => rules.stock(b) ?? (partyOk(b.buyerId, 'buyer') ? null : 'Choose one of your approved buyers.'),
+  addInquiry: (b) => rules.stock(b) ?? rules.maybePrice(b.buyerPricePerKg) ?? (partyOk(b.buyerId, 'buyer') ? null : 'Choose one of your approved buyers.'),
   setNegotiatedPrice: (offerId, price) => (!byId(offers, offerId) ? NONE : price === null ? null : rules.price(price)),
   setCertificate: (offerId, c) => { const o = byId(offers, offerId); return !o ? NONE : c ? rules.certificate(c, o.grade) : o.certificate ? null : NONE; },
   setLetterhead: (h) => rules.letterhead(h),
@@ -376,7 +396,7 @@ function memoryApi(): Api {
     },
     async removePerson(personId) { const [gone] = people.splice(people.findIndex((p) => p.id === personId), 1); forgetContact(gone.phone); await wait(null); },
     async updateOffer(offerId, { grade, quantityKg, askingPricePerKg, note }) { Object.assign(byId(offers, offerId)!, { grade, quantityKg, askingPricePerKg, note: note?.trim() || null }); await wait(null); },
-    async updateInquiry(inquiryId, { grade, quantityKg, note }) { Object.assign(byId(inquiries, inquiryId)!, { grade, quantityKg, note: note?.trim() || null }); await wait(null); },
+    async updateInquiry(inquiryId, { grade, quantityKg, note, buyerPricePerKg }) { Object.assign(byId(inquiries, inquiryId)!, { grade, quantityKg, note: note?.trim() || null, buyerPricePerKg: buyerPricePerKg ?? null }); await wait(null); },
     async setPersonRole(personId, role) { byId(people, personId)!.role = role; await wait(null); },
     async useCompany() { return wait(whoAmI()); },
     async decide(personId, approve, reason) {
@@ -391,9 +411,10 @@ function memoryApi(): Api {
     async setNegotiatedPrice(offerId, price) { offers.find((o) => o.id === offerId)!.negotiatedPricePerKg = price; await wait(null); },
     async closeOffer(offerId) { offers.find((o) => o.id === offerId)!.open = false; endUnbooked((m) => m.offerId === offerId); await wait(null); },
     inquiries: () => wait(newestFirst(isBroker() ? inquiries : inquiries.filter((i) => i.buyerId === self()?.id)
-      .map(({ buyerCompany: _c, buyerCity: _t, buyerId: _b, ...own }) => own as StoredInquiry))),
-    async addInquiry({ buyerId, ...body }) { const i = inquiry({ ...body, note: body.note?.trim() || null, buyerId: buyerId ?? self()!.id }); inquiries.push(i); const p = personOf(i.buyerId); tell(isBroker() ? p : null, isBroker() ? 'demand_noted' : 'new_demand', (w) => [isBroker() ? p.name : p.company, w.grade(i.grade), w.kg(i.quantityKg)]); await wait(null); },
+      .map(({ buyerCompany: _c, buyerCity: _t, buyerId: _b, buyerPricePerKg: _p, ...own }) => own as StoredInquiry))),
+    async addInquiry({ buyerId, ...body }) { const i = inquiry({ ...body, buyerPricePerKg: isBroker() ? body.buyerPricePerKg ?? null : null, note: body.note?.trim() || null, buyerId: buyerId ?? self()!.id }); inquiries.push(i); const p = personOf(i.buyerId); tell(isBroker() ? p : null, isBroker() ? 'demand_noted' : 'new_demand', (w) => [isBroker() ? p.name : p.company, w.grade(i.grade), w.kg(i.quantityKg)]); await wait(null); },
     async closeInquiry(inquiryId) { inquiries.find((i) => i.id === inquiryId)!.open = false; endUnbooked((m) => m.inquiryId === inquiryId); await wait(null); },
+    priceHistory: (recordId) => wait(isBroker() ? history.filter((c) => c.id === recordId && isPrice(c.field)).map(({ at, field, from, to }) => ({ at, by: null, field, from: from as number | null, to: to as number | null })) : []),
     market() {
       const order: Product[] = ['husk', 'powder', 'seed', 'khakha', 'chit'];
       const totals = new Map<string, GradeTotal>();
@@ -595,3 +616,4 @@ tell(personOf('1'), 'sample_needed', (w) => [personOf('1').name, w.grade(offers[
 toBuyer('m1', 'sample_sent', (p, grade, kg) => [p.name, 'K7QM', grade, kg, 'By hand']);
 quoteMessage(matchOf('m1'));
 tell(null, 'approval_needed', () => ['Malabar Wellness', 'Kochi']);
+watch();

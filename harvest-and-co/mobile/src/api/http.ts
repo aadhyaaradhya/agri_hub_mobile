@@ -92,6 +92,7 @@ export function httpApi(baseUrl: string): Api {
     inquiries: () => call('GET', '/inquiries'),
     addInquiry: (body) => call('POST', '/inquiries', body),
     closeInquiry: (id) => call('POST', `/inquiries/${id}/close`),
+    priceHistory: (id) => call('GET', `/price-history/${id}`),
     market: () => call('GET', '/market'),
     candidates: (inquiryId) => call('GET', `/inquiries/${inquiryId}/candidates`),
     brokerMatches: () => call('GET', '/matches'),

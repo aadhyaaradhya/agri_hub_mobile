@@ -10,7 +10,7 @@ public record EditPartyRequest(string? Phone, string? Name, string? Company, str
 public record PartyRoleRequest(string? Role);
 public record GradeRequest(string? Product, decimal? Purity, int? Mesh);
 public record OfferRequest(Guid? SupplierId, GradeRequest? Grade, long QuantityKg, decimal AskingPricePerKg, string? Note);
-public record InquiryRequest(Guid? BuyerId, GradeRequest? Grade, long QuantityKg, string? Note);
+public record InquiryRequest(Guid? BuyerId, GradeRequest? Grade, long QuantityKg, string? Note, decimal? BuyerPricePerKg);
 public record NegotiatedPriceRequest(decimal? PricePerKg);
 public record CourierRequest(string? Courier);
 public record MatchRequest(Guid OfferId, Guid InquiryId, long QuantityKg, bool AcceptLowerGrade, decimal? BuyPricePerKg, decimal? SellPricePerKg);
@@ -62,7 +62,10 @@ public record SupplierOfferView(Guid Id, GradeView Grade, long QuantityKg, long 
     DateTimeOffset CreatedAt);
 
 public record BrokerInquiryView(Guid Id, Guid BuyerId, string BuyerCompany, string BuyerCity, GradeView Grade, long QuantityKg, long BookedKg,
-    string? Note, bool Open, DateTimeOffset CreatedAt);
+    string? Note, bool Open, DateTimeOffset CreatedAt, decimal? BuyerPricePerKg);
+
+/// <summary>For the broker only. A price that was corrected or bargained, on a lot, an inquiry or a match.</summary>
+public record PriceChangeView(DateTimeOffset At, string? By, string Field, decimal? From, decimal? To);
 
 public record BuyerInquiryView(Guid Id, GradeView Grade, long QuantityKg, long BookedKg, string? Note, bool Open, DateTimeOffset CreatedAt);
 

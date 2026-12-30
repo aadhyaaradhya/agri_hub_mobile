@@ -14,7 +14,7 @@ import { Ledger, modeHint, modes } from './Deals';
 import { CertificateScreen } from './Certificate';
 import { FindDeal } from './Matches';
 import { ContactFields, Invite, likelyLanguage } from './WhatsApp';
-import { decimalText, Fact, useAction } from './shared';
+import { decimalText, Fact, PriceHistory, useAction } from './shared';
 
 type Unit = 'lot' | 'ton' | 'kg';
 const inKg: Record<Unit, number> = { lot: KG_PER_LOT, ton: KG_PER_TON, kg: 1 };
@@ -29,7 +29,7 @@ export function AddStock({ kind, close, edit, locked }: { kind: 'supply' | 'dema
   const first: Unit = !edit || edit.quantityKg % KG_PER_LOT === 0 ? 'lot' : edit.quantityKg % KG_PER_TON === 0 ? 'ton' : 'kg';
   const [unit, setUnit] = useState<Unit>(first);
   const [amount, setAmount] = useState(edit ? String(edit.quantityKg / inKg[first]) : '1');
-  const [price, setPrice] = useState(edit && 'askingPricePerKg' in edit ? String(edit.askingPricePerKg) : '');
+  const [price, setPrice] = useState(edit && 'askingPricePerKg' in edit ? String(edit.askingPricePerKg) : edit && 'buyerPricePerKg' in edit && edit.buyerPricePerKg ? String(edit.buyerPricePerKg) : '');
   const [note, setNote] = useState(edit?.note ?? '');
   const booked = edit?.bookedKg ?? 0;
 
@@ -46,9 +46,9 @@ export function AddStock({ kind, close, edit, locked }: { kind: 'supply' | 'dema
 
   const save = () => edit ? run('save', () => supply
     ? api.updateOffer(edit.id, { grade, quantityKg: kg, askingPricePerKg: Number(price), note })
-    : api.updateInquiry(edit.id, { grade, quantityKg: kg, note }), supply ? 'Supply corrected' : 'Demand corrected') : run('save', () => supply
+    : api.updateInquiry(edit.id, { grade, quantityKg: kg, note, buyerPricePerKg: Number(price) || null }), supply ? 'Supply corrected' : 'Demand corrected') : run('save', () => supply
     ? api.addOffer({ supplierId: party ?? undefined, grade, quantityKg: kg, askingPricePerKg: Number(price), note })
-    : api.addInquiry({ buyerId: party ?? undefined, grade, quantityKg: kg, note }), supply ? 'Supply added' : isBroker(me) ? 'Demand added' : 'Inquiry added');
+    : api.addInquiry({ buyerId: party ?? undefined, grade, quantityKg: kg, note, buyerPricePerKg: Number(price) || null }), supply ? 'Supply added' : isBroker(me) ? 'Demand added' : 'Inquiry added');
 
   if (!edit && isBroker(me) && parties.length === 0) return <T size={18}>Add {supply ? 'a supplier' : 'a buyer'} in Parties first, then come back here.</T>;
 
@@ -77,6 +77,9 @@ export function AddStock({ kind, close, edit, locked }: { kind: 'supply' | 'dema
       {supply && (
         <Field label="Asking price" prefix="₹" suffix="per kg" keyboardType="decimal-pad" value={price} onChangeText={(t) => setPrice(decimalText(t, 2))} maxLength={8}
           hint={value ? `Comes to ${rupees(Math.round(value))} for the full quantity` : isBroker(me) ? 'Buyers never see this' : 'Only you and your broker see this'} />
+      )}
+      {!supply && isBroker(me) && (
+        <Field label="Buyer's price (optional)" prefix="₹" suffix="per kg" keyboardType="decimal-pad" value={price} onChangeText={(t) => setPrice(decimalText(t, 2))} maxLength={8} hint="What the buyer says they will pay. Only you see this." />
       )}
       <Field label="Other details (optional)" multiline placeholder={supply ? 'Colour, packing, crop year' : 'Colour, packing, delivery date, any instruction'} value={note} onChangeText={setNote} maxLength={500} hint={note.length > 400 ? `${500 - note.length} characters left` : isBroker(me) ? 'Anything they told you. You see it again on the deal.' : 'Your broker sees this.'} />
       {kg > 0 && kg < booked && <T size={16} tone={color.danger}>{quantityText(booked)} is already booked, so it can't be less than that.</T>}
@@ -113,6 +116,7 @@ export function OfferSheet({ offer: opened, close, toMatches }: { offer: Offer; 
         <Fact label="Added" value={ago(offer.createdAt)} />
         {sample ? <Fact label={`Sample ${sample.code}`} value={{ requested: 'Asked for', sent: 'On its way to you', received: 'With you' }[sample.status]} /> : null}
       </View>
+      {!finding && isBroker(me) && <PriceHistory ids={[offer.id]} />}
       {finding ? <FindDeal offer={offer} done={() => { close(); toMatches(); }} /> : <>
       {isBroker(me) && offer.open && offer.quantityKg > offer.bookedKg && <Button label="Find buyer" disabled={!!busy} onPress={() => setFinding(true)} />}
       {isBroker(me) && offer.grade.product === 'husk' && <Button look="quiet" label={offer.certificate ? 'Lab certificate' : 'Add lab certificate'} disabled={!!busy} onPress={() => setPapers(true)} />}
@@ -146,10 +150,12 @@ export function InquirySheet({ inquiry, close, toMatches }: { inquiry: Inquiry; 
         <Fact label="Quantity" value={`${quantityText(inquiry.quantityKg)} (${lotsText(inquiry.quantityKg)})`} />
         {inquiry.bookedKg ? <Fact label="Booked" value={`${quantityText(inquiry.bookedKg)}, ${quantityText(left)} still needed`} /> : null}
         <Fact label="Grade" value={gradeText(inquiry.grade, true)} />
+        {inquiry.buyerPricePerKg ? <Fact label="Buyer's price" value={`${rupees(inquiry.buyerPricePerKg)} per kg`} /> : null}
         {inquiry.buyerCity ? <Fact label="City" value={inquiry.buyerCity} /> : null}
         {inquiry.note ? <Fact label="Other details" value={inquiry.note} /> : null}
         <Fact label="Asked" value={ago(inquiry.createdAt)} />
       </View>
+      {!finding && isBroker(me) && <PriceHistory ids={[inquiry.id]} />}
       {isBroker(me) && inquiry.open && left > 0 && (finding
         ? <FindDeal inquiry={inquiry} done={() => { close(); toMatches(); }} />
         : <Button label="Find supply" onPress={() => setFinding(true)} />)}

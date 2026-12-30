@@ -38,6 +38,8 @@ export const note = (text: string | null | undefined, most = 200): Problem => ((
 export const stock = (s: { grade: Grade; quantityKg: number; note: string }): Problem => quantity(s.quantityKg) ?? grade(s.grade) ?? note(s.note, 500);
 export const keepsBooked = (kg: number, booked: number): Problem => (kg < booked ? `${booked.toLocaleString('en-IN')} kg is already booked.` : null);
 export const price = (p: number): Problem => (validPrice(p) ? null : 'Enter a price per kg.');
+/** For a price that may be left empty. */
+export const maybePrice = (p: number | null | undefined): Problem => (p === null || p === undefined ? null : price(p));
 
 const english = (...t: (string | null)[]) => t.every((x) => x === null || /^[\x20-\x7e]*$/.test(x));
 const ENGLISH = 'Use English letters, because the certificate is in English.';

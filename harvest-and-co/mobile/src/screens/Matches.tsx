@@ -9,7 +9,7 @@ import { CertificateScreen } from './Certificate';
 import { Icon } from '../ui/icons';
 import { buyerLine, BuyerDealFacts, BuyerQuote, DealBody, DealForm, dealStep, QuoteForm, quoteStep } from './Deals';
 import { DealMessages } from './WhatsApp';
-import { Fact, useAction } from './shared';
+import { Fact, PriceHistory, useAction } from './shared';
 
 const steps: { status: MatchStatus; label: string }[] = [
   { status: 'matched', label: 'Matched' }, { status: 'samplesent', label: 'Sample sent' }, { status: 'approved', label: 'Sample approved' }, { status: 'booked', label: 'Booked' },
@@ -104,6 +104,7 @@ export function MatchSheet({ match: opened }: { match: BrokerMatch }) {
         <Fact label="Buyer" value={match.buyerCompany} />
         <Fact label="Lot" value={gradeText(match.grade)} />
         <Fact label="Asked for" value={gradeText(match.wantedGrade, true)} />
+        {wish?.buyerPricePerKg ? <Fact label="Buyer's price" value={`${rupees(wish.buyerPricePerKg)} per kg`} /> : null}
         {wish?.note ? <Fact label="Buyer's details" value={wish.note} /> : null}
         {offer?.note ? <Fact label="Supplier's details" value={offer.note} /> : null}
         {match.quote ? <Fact label="Your quote" value={`${rupees(match.quote.pricePerKg)} per kg, ${{ sent: 'no answer yet', accepted: 'accepted', declined: 'declined', callme: 'wants a call' }[match.quote.status]}`} /> : null}
@@ -126,6 +127,7 @@ export function MatchSheet({ match: opened }: { match: BrokerMatch }) {
         </View>
       )}
 
+      <PriceHistory ids={[match.id, match.offerId, match.inquiryId]} />
       <ErrorText>{error}</ErrorText>
 
       {match.status === 'matched' && !sample && (
@@ -184,7 +186,7 @@ function Answer({ busy, feedback, setFeedback, run, id }: { busy: string | null;
   );
 }
 
-type Choice = { id: string; offerId: string; inquiryId: string; name: string; supplier: string; buyer: string; grade: Grade; wanted: boolean; note: string | null; free: number; need: number; asked: number; fits: boolean; reason: string | null };
+type Choice = { id: string; offerId: string; inquiryId: string; name: string; supplier: string; buyer: string; grade: Grade; wanted: boolean; note: string | null; free: number; need: number; asked: number; offered: number | null; fits: boolean; reason: string | null };
 
 /** The other side for a demand or a lot, best first, and then the prices. The trader always makes the choice. */
 export function FindDeal({ inquiry, offer, done }: { inquiry?: Inquiry; offer?: Offer; done: () => void }) {
@@ -194,8 +196,8 @@ export function FindDeal({ inquiry, offer, done }: { inquiry?: Inquiry; offer?: 
   useEffect(() => {
     const priceOf = (o: Offer) => o.negotiatedPricePerKg ?? o.askingPricePerKg;
     const search = inquiry
-      ? api.candidates(inquiry.id).then((all) => all.map((c): Choice => ({ id: c.offer.id, offerId: c.offer.id, inquiryId: inquiry.id, name: c.offer.supplierCompany!, supplier: c.offer.supplierCompany!, buyer: inquiry.buyerCompany!, grade: c.offer.grade, wanted: false, note: c.offer.note ?? null, free: c.leftKg, need: inquiry.quantityKg - inquiry.bookedKg, asked: priceOf(c.offer), fits: c.fits, reason: c.reason })))
-      : api.buyersFor(offer!.id).then((all) => all.map((w): Choice => ({ id: w.inquiry.id, offerId: offer!.id, inquiryId: w.inquiry.id, name: w.inquiry.buyerCompany!, supplier: offer!.supplierCompany!, buyer: w.inquiry.buyerCompany!, grade: w.inquiry.grade, wanted: true, note: w.inquiry.note ?? null, free: offer!.quantityKg - offer!.bookedKg, need: w.leftKg, asked: priceOf(offer!), fits: w.fits, reason: w.reason })));
+      ? api.candidates(inquiry.id).then((all) => all.map((c): Choice => ({ id: c.offer.id, offerId: c.offer.id, inquiryId: inquiry.id, name: c.offer.supplierCompany!, supplier: c.offer.supplierCompany!, buyer: inquiry.buyerCompany!, grade: c.offer.grade, wanted: false, note: c.offer.note ?? null, free: c.leftKg, need: inquiry.quantityKg - inquiry.bookedKg, asked: priceOf(c.offer), offered: inquiry.buyerPricePerKg ?? null, fits: c.fits, reason: c.reason })))
+      : api.buyersFor(offer!.id).then((all) => all.map((w): Choice => ({ id: w.inquiry.id, offerId: offer!.id, inquiryId: w.inquiry.id, name: w.inquiry.buyerCompany!, supplier: offer!.supplierCompany!, buyer: w.inquiry.buyerCompany!, grade: w.inquiry.grade, wanted: true, note: w.inquiry.note ?? null, free: offer!.quantityKg - offer!.bookedKg, need: w.leftKg, asked: priceOf(offer!), offered: w.inquiry.buyerPricePerKg ?? null, fits: w.fits, reason: w.reason })));
     search.then(setFound).catch((e: Error) => setFailed(e.message));
   }, [inquiry?.id, offer?.id]);
 
@@ -216,7 +218,7 @@ export function FindDeal({ inquiry, offer, done }: { inquiry?: Inquiry; offer?: 
                 {c.note ? <T size={15} tone={color.inkSoft}>{c.note}</T> : null}
                 {!c.fits && <T size={15} weight="medium" tone={color.danger}>{c.reason}</T>}
               </View>
-              {!c.wanted && <T size={18} weight="bold">{rupees(c.asked)}</T>}
+              {(c.wanted ? c.offered : c.asked) ? <T size={18} weight="bold">{rupees((c.wanted ? c.offered : c.asked)!)}</T> : null}
             </Press>
           );
         })}
@@ -224,6 +226,7 @@ export function FindDeal({ inquiry, offer, done }: { inquiry?: Inquiry; offer?: 
       {picked && (
         <>
           <T size={20} weight="bold">Your prices</T>
+          {picked.offered ? <Fact label="Buyer's price" value={`${rupees(picked.offered)} per kg`} /> : null}
           {!picked.fits && <T size={16} tone={color.danger}>{picked.reason}. You can still go on if the buyer agrees.</T>}
           <DealForm key={picked.id} supplier={picked.supplier} buyer={picked.buyer} asked={picked.asked} quantityKg={Math.min(picked.need, picked.free)} product={picked.grade.product} free={picked.free} need={picked.need} done={done}
             create={(body) => api.addMatch({ offerId: picked.offerId, inquiryId: picked.inquiryId, acceptLowerGrade: !picked.fits, ...body })} />

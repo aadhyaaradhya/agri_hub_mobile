@@ -169,3 +169,10 @@ The server checks all of this (`Helpers.Actor` and `Admin.cs`). Hiding a button 
 - Android switches its memory checker (GWP-ASan) on for about 1 in 100 app starts. On the x86_64 emulator it can crash inside
   Hermes (`android_unsafe_frame_pointer_chase`), which closes the app while it opens: 1 of 80 starts in `phone-test/starts.sh`.
   Set `android:gwpAsanMode="never"` on the application in a config plugin. That is a native change, so it needs a new APK.
+
+## History
+
+- Every value that is replaced on a lot, demand, sample or match (with its quote, deal and payments) is kept, one row per field, with the time. It is never shortened, because the analysis of how suppliers and buyers bargain will rest on it. `api/History.cs` does it for the server and `mobile/src/api/history.ts` for a book on the phone, where it is part of the backup.
+- The app shows the price changes on a lot, a demand and a match. Only the broker can read them.
+- It starts with version 1.7.0. What was replaced before that is gone.
+- A demand can hold the price the buyer offered. Only the broker enters and sees it.

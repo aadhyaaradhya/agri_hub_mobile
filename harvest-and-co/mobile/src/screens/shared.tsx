@@ -1,5 +1,7 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { api, type PriceChange } from '../api';
+import { day, indiaDate, rupees } from '../format';
 import { useSession } from '../session';
 import { color } from '../theme';
 import { buzz, T, useOnEdit } from '../ui/basics';
@@ -32,6 +34,28 @@ export function Fact({ label, value }: { label: string; value: string }) {
     <View style={styles.fact}>
       <T size={16} tone={color.inkSoft}>{label}</T>
       <T size={17} weight="medium" style={{ flex: 1, textAlign: 'right' }}>{value}</T>
+    </View>
+  );
+}
+
+const priceNames: Record<string, string> = { askingPricePerKg: 'Supplier asks', negotiatedPricePerKg: 'Negotiated price', buyerPricePerKg: 'Buyer offers', buyPricePerKg: 'You buy at', sellPricePerKg: 'You sell at', 'quote.pricePerKg': 'Your quote' };
+
+/** How the prices of these records moved, newest first. Shows nothing until a price has changed. */
+export function PriceHistory({ ids }: { ids: string[] }) {
+  // The lists are new after every action, which is when a price may have moved.
+  const { offers, inquiries, matches } = useSession();
+  const [changes, setChanges] = useState<PriceChange[]>([]);
+  useEffect(() => {
+    let here = true;
+    Promise.all(ids.map((id) => api.priceHistory(id))).then((all) => { if (here) setChanges(all.flat().filter((c) => priceNames[c.field]).sort((a, b) => b.at.localeCompare(a.at))); }).catch(() => {});
+    return () => { here = false; };
+  }, [ids.join(), offers, inquiries, matches]);
+  if (!changes.length) return null;
+  const price = (p: number | null) => (p === null ? 'none' : rupees(p));
+  return (
+    <View>
+      <T size={20} weight="bold">Price history</T>
+      {changes.map((c, i) => <Fact key={i} label={`${day(indiaDate((Date.now() - Date.parse(c.at)) / 86_400_000))}, ${priceNames[c.field].toLowerCase()}`} value={`${price(c.from)} → ${price(c.to)}`} />)}
     </View>
   );
 }

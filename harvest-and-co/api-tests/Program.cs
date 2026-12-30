@@ -550,6 +550,21 @@ try
         Check("an unused one can", (await trader.Delete($"/people/{IdOf(unused)}")).Ok && !(await trader.Get("/people")).Body.Contains("Unused"));
         await trader.Post($"/offers/{IdOf(goods)}/close", new { });
         Check("a closed lot can't be edited", !(await trader.Put($"/offers/{IdOf(goods)}", LotOf(700, 540))).Ok);
+        var bargain = IdOf(await trader.Post("/offers", new { supplierId = IdOf(firm), grade = Husk98, quantityKg = 1000, askingPricePerKg = 145 }));
+        foreach (var price in new[] { 142, 142.0, 141.5 }) await trader.Put($"/offers/{bargain}", LotOf(1000, price));
+        await trader.Put($"/offers/{bargain}", LotOf(1000, -1));
+        var moves = (await trader.Get($"/price-history/{bargain}")).Json;
+        Check("every price a supplier asked is kept", moves.GetArrayLength() == 2 && moves[0].GetProperty("from").GetDecimal() == 145 && moves[0].GetProperty("to").GetDecimal() == 142 && moves[1].GetProperty("to").GetDecimal() == 141.5m && moves[0].GetProperty("field").GetString() == "askingPricePerKg" && moves[0].GetProperty("by").GetString() == (await trader.Get("/me")).Json.GetProperty("name").GetString());
+        var offered = IdOf(await trader.Post("/inquiries", new { buyerId = IdOf(second), grade = Husk98, quantityKg = 1000, buyerPricePerKg = 777.25 }));
+        await trader.Put($"/inquiries/{offered}", new { grade = Husk98, quantityKg = 1000, buyerPricePerKg = 778.5 });
+        Check("and every price a buyer offered", (await trader.Get($"/price-history/{offered}")).Body.Contains("777.25") && (await trader.Get("/inquiries")).Body.Contains("778.5"));
+        var theirs = await Login("9000000303");
+        Check("the buyer never sees it", !(await theirs.Get("/inquiries")).Body.Contains("rice", StringComparison.OrdinalIgnoreCase) && (await theirs.Get($"/price-history/{offered}")).Status == HttpStatusCode.Forbidden);
+        Check("and can't enter one", (await theirs.Post("/inquiries", new { grade = Husk98, quantityKg = 5, buyerPricePerKg = 1.23 })).Ok && !(await trader.Get("/inquiries")).Body.Contains("1.23"));
+        Check("another broker sees no price history", (await owner.Get($"/price-history/{bargain}")).Body == "[]");
+        Check("a wrong price is refused", !(await trader.Put($"/inquiries/{offered}", new { grade = Husk98, quantityKg = 1000, buyerPricePerKg = -5 })).Ok);
+        var past = database is null ? JsonSerializer.Deserialize<Data>(File.ReadAllText(Path.Combine(folder, "store.json")), Store.Json)! : ReadDatabase();
+        Check("every step of a deal is kept", new[] { "Status", "Deal.SellPricePerKg", "Deal.BookedOn" }.All(f => past.Changes.Exists(c => c.RecordId.ToString() == IdOf(pair) && c.Field == f)));
         Check("details over 500 characters are refused", !(await trader.Post("/inquiries", new { buyerId = IdOf(second), grade = Husk98, quantityKg = 1, note = new string('x', 501) })).Ok);
     }
 
@@ -701,7 +716,7 @@ try
         using var source = NpgsqlDataSource.Create(database!);
         var data = new Data();
         void Fill<T>(string table, List<T> list) { using var rows = source.CreateCommand($"select data::text from {table} order by seq").ExecuteReader(); while (rows.Read()) list.Add(JsonSerializer.Deserialize<T>(rows.GetString(0), Store.Json)!); }
-        Fill("users", data.Users); Fill("offers", data.Offers); Fill("inquiries", data.Inquiries); Fill("matches", data.Matches); Fill("messages", data.Messages);
+        Fill("users", data.Users); Fill("offers", data.Offers); Fill("inquiries", data.Inquiries); Fill("matches", data.Matches); Fill("messages", data.Messages); Fill("changes", data.Changes);
         return data;
     }
 

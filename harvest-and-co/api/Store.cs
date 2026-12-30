@@ -17,6 +17,7 @@ public class Data
     public List<RateCard> RateCards { get; set; } = [];
     public List<Session> Sessions { get; set; } = [];
     public List<LogEntry> Log { get; set; } = [];
+    public List<Change> Changes { get; set; } = [];
     /// <summary>Always one.</summary>
     public List<AppSettings> Settings { get; set; } = [];
     public DailyJobs Jobs { get; set; } = new();
@@ -45,6 +46,7 @@ public class Store(IStorage storage)
 {
     readonly Lock _gate = new();
     Data _data = storage.Load();
+    Dictionary<Guid, string>? _seen;
 
     public Store(string path) : this(new FileStorage(path)) { }
 
@@ -60,6 +62,7 @@ public class Store(IStorage storage)
     public List<Session> Sessions => _data.Sessions;
     public DailyJobs Jobs => _data.Jobs;
     public List<LogEntry> Log => _data.Log;
+    public IEnumerable<PriceChangeView> PriceHistory(User broker, Guid id) => History.Prices(_data, broker.Id, id);
     public AppSettings Settings { get { if (_data.Settings.Count == 0) _data.Settings.Add(new()); return _data.Settings[0]; } }
 
     public long BookedKg(Offer o) => Matches.Where(m => m.OfferId == o.Id && m.Status == MatchStatus.Booked).Sum(m => m.QuantityKg);
@@ -77,13 +80,16 @@ public class Store(IStorage storage)
         {
             try
             {
+                _seen ??= History.Snapshot(_data);
                 var result = change(this);
+                _seen = History.Record(_data, _seen);
                 storage.Save(_data);
                 return result;
             }
             catch
             {
                 _data = storage.Load();
+                _seen = null;
                 throw;
             }
         }
