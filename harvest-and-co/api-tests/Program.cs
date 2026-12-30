@@ -602,7 +602,7 @@ try
     server.WaitForExit();
     server = StartServer();
     await Ready();
-    Check("the certificate survives a restart", offersBefore.Contains("SecretMaker") && (await dealer.Get("/offers")).Body == offersBefore && (await dealer.Get("/me")).Body.Contains("Dealer & Co"));
+    Check("the certificate survives a restart", offersBefore.Contains("SecretMaker") && System.Text.Json.Nodes.JsonNode.DeepEquals(System.Text.Json.Nodes.JsonNode.Parse((await dealer.Get("/offers")).Body), System.Text.Json.Nodes.JsonNode.Parse(offersBefore)) && (await dealer.Get("/me")).Body.Contains("Dealer & Co"));
     Check("everyone is still logged in and every record is the same", (await dealer.Get("/matches")).Body == dealsBefore && (await farmer.Get("/rates")).Body == ratesBefore && (await owner.Get("/people")).Body == peopleBefore);
     await buyer.Post("/auth/signout", new { });
     Check("signing out ends the session", (await buyer.Get("/me")).Status == HttpStatusCode.Unauthorized);
