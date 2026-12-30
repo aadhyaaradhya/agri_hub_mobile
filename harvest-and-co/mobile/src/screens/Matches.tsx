@@ -115,6 +115,7 @@ export function MatchSheet({ match: opened }: { match: BrokerMatch }) {
 
       {open && <DealForm key={match.quote?.status} match={match} supplier={match.supplierCompany} buyer={match.buyerCompany} asked={match.pricePerKg} quantityKg={match.quantityKg} product={match.grade.product} free={left} need={need} />}
 
+      <PriceHistory ids={[match.id, match.offerId, match.inquiryId]} />
       {open && <T size={20} weight="bold">{match.status === 'matched' && !sample ? 'Sample, if the buyer wants one' : 'Sample'}</T>}
       {open && (match.status !== 'matched' || !!sample) && (
         <View style={{ gap: 8 }}>
@@ -127,7 +128,6 @@ export function MatchSheet({ match: opened }: { match: BrokerMatch }) {
         </View>
       )}
 
-      <PriceHistory ids={[match.id, match.offerId, match.inquiryId]} />
       <ErrorText>{error}</ErrorText>
 
       {match.status === 'matched' && !sample && (
