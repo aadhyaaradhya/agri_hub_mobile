@@ -22,6 +22,20 @@ public class DevelopmentCodeSender : ICodeSender
     public Task<bool> SendAsync(string phone, string code) => Task.FromResult(true);
 }
 
+/// <summary>
+/// Until WhatsApp is connected: the code is only in the server's log, where the owner reads it and passes it on.
+/// It is never returned to the app, because anyone could then log in with someone else's number.
+/// </summary>
+public class LogCodeSender(ILogger<LogCodeSender> log) : ICodeSender
+{
+    public bool ShowsCodeInApp => false;
+    public Task<bool> SendAsync(string phone, string code)
+    {
+        log.LogWarning("LOGIN CODE for the number ending in {End}: {Code}", phone[^4..], code);
+        return Task.FromResult(true);
+    }
+}
+
 public class OtpService
 {
     class Entry

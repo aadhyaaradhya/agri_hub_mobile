@@ -1,0 +1,31 @@
+# The Harvest & Co. server on Render. How to use it: harvest-and-co/README.md, "Put the server online".
+services:
+  - type: web
+    name: harvest-and-co
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: harvest-and-co
+    dockerContext: ./harvest-and-co/api
+    dockerfilePath: ./harvest-and-co/api/Dockerfile
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - harvest-and-co/api/**
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: ASPNETCORE_URLS
+        value: http://0.0.0.0:10000
+      - key: Login__CodesInLog
+        value: "true"
+      # Asked for once, on Render, and never stored here.
+      - key: ConnectionStrings__Database
+        sync: false
+      - key: Owner__Phone
+        sync: false
+      - key: Owner__Name
+        sync: false
+      - key: Owner__Company
+        sync: false

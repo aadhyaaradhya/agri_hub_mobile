@@ -30,3 +30,20 @@ jobs:
         working-directory: harvest-and-co/api-tests
         env:
           TEST_DATABASE: Host=localhost;Database=isabgol_test;Username=postgres;Password=only-for-this-test
+      # The way it runs online: the real image, a postgres:// address, and no WhatsApp yet.
+      - name: As on Render
+        run: |
+          docker build -q -t api harvest-and-co/api
+          psql "$SERVER" -c 'create database online'
+          docker run -d --name api --network host -m 512m --cpus 0.5 -e ASPNETCORE_URLS=http://0.0.0.0:10000 -e Login__CodesInLog=true \
+            -e ConnectionStrings__Database="$SERVER/online" -e Owner__Phone=9999900001 -e Owner__Name=Owner -e Owner__Company=Company api
+          for i in $(seq 60); do curl -sf localhost:10000/health && break; sleep 1; done
+          post() { curl -s -H 'Content-Type: application/json' -d "$2" "localhost:10000$1"; }
+          answer=$(post /auth/otp '{"phone":"9999900001"}'); echo "$answer"
+          code=$(docker logs api 2>&1 | grep -oE 'ending in 0001: [0-9]{6}' | tail -1 | grep -oE '[0-9]{6}$')
+          if echo "$answer" | grep -q "$code"; then echo 'The code must never be in the answer'; exit 1; fi
+          post /auth/verify "{\"phone\":\"9999900001\",\"code\":\"$code\"}" | grep -q '"token"'
+          docker rm -f api
+          if docker run --network host -e ConnectionStrings__Database="$SERVER/online" -e Owner__Phone=9999900001 api; then echo 'It must not start without a way to send codes'; exit 1; fi
+        env:
+          SERVER: postgres://postgres:only-for-this-test@localhost

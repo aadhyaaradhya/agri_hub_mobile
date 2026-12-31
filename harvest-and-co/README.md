@@ -46,6 +46,18 @@ Any host that runs a container and offers PostgreSQL will do. Build `api/Dockerf
 - `Owner__Phone`, `Owner__Name`, `Owner__Company`
 - the `WhatsApp__...` settings below, because login codes are sent there
 
+### On Render and Neon, free, for trying it out
+
+`render.yaml` in the top folder describes the server, so there is nothing to fill in but four values.
+
+1. On neon.com make a project in Singapore and copy its connection string (`postgresql://...`).
+2. Open `https://render.com/deploy?repo=https://github.com/aadhyaaradhya/agri_hub_mobile/tree/harvest-and-co`, and enter the connection string, your mobile number, your name and your company.
+3. Have UptimeRobot open `https://<your address>/health` every 5 minutes. Without that, the free server sleeps after 15 minutes.
+
+After that, a change to `api` goes online by itself once the tests on GitHub pass. While WhatsApp is not connected, `Login__CodesInLog=true` writes each login code to the log on Render, where only the owner of that account can read it. Once WhatsApp is connected the setting does nothing.
+
+Neon's free plan can only go back 6 hours. Move to a paid plan with daily backups before real deals are kept there.
+
 Run **one** copy of the server. A newer copy takes over by itself, and the older one stops, so a normal update is safe. The host must provide HTTPS. Turn on daily backups, and try restoring one before you rely on it.
 
 The tables are created on first start. Each row is JSON that SQL can query:

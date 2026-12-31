@@ -65,11 +65,34 @@ public class PostgresStorage : IStorage
     /// <param name="onReplaced">Called when a newer copy of the server has taken over the data.</param>
     public PostgresStorage(string connectionString, Action onReplaced)
     {
-        _source = NpgsqlDataSource.Create(connectionString);
+        _source = NpgsqlDataSource.Create(Connection(connectionString));
         _onReplaced = onReplaced;
         Migrate();
         // From here on, any older copy of the server is refused when it tries to save.
         Run("update server set owner = $1", _me);
+    }
+
+    /// <summary>Takes the postgres:// address that hosts such as Neon and Render show, or Npgsql's own form.</summary>
+    static string Connection(string text)
+    {
+        text = text.Trim();
+        var isAddress = text.StartsWith("postgres://") || text.StartsWith("postgresql://");
+        var made = isAddress ? new NpgsqlConnectionStringBuilder() : new NpgsqlConnectionStringBuilder(text);
+        if (isAddress)
+        {
+            var address = new Uri(text);
+            var person = address.UserInfo.Split(':', 2);
+            // Neon's pooler doesn't keep a session, which Npgsql's own pool counts on.
+            made.Host = address.Host.EndsWith(".neon.tech") ? address.Host.Replace("-pooler.", ".") : address.Host;
+            if (address.Port > 0) made.Port = address.Port;
+            made.Database = Uri.UnescapeDataString(address.AbsolutePath.Trim('/'));
+            made.Username = Uri.UnescapeDataString(person[0]);
+            made.Password = Uri.UnescapeDataString(person.ElementAtOrDefault(1) ?? "");
+            if (address.Query.Contains("sslmode=")) made.SslMode = SslMode.VerifyFull;
+        }
+        // A database that sleeps when idle drops its connections after 5 minutes. Let go of them before that.
+        made.ConnectionIdleLifetime = 60;
+        return made.ConnectionString;
     }
 
     void Migrate()

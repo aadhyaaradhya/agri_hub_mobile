@@ -17,7 +17,10 @@ builder.Services.AddSingleton<OtpService>();
 builder.Services.Configure<WhatsAppOptions>(config.GetSection("WhatsApp"));
 builder.Services.AddHttpClient<WhatsAppClient>();
 builder.Services.AddHostedService<WhatsAppWorker>();
+var whatsApp = (config.GetSection("WhatsApp").Get<WhatsAppOptions>() ?? new()).Connected;
+var codesInLog = !whatsApp && config.GetValue<bool>("Login:CodesInLog");
 if (builder.Environment.IsDevelopment()) builder.Services.AddSingleton<ICodeSender, DevelopmentCodeSender>();
+else if (codesInLog) builder.Services.AddSingleton<ICodeSender, LogCodeSender>();
 else builder.Services.AddTransient<ICodeSender, WhatsAppCodeSender>();
 builder.Services.AddAuthentication(SessionAuthHandler.Name)
     .AddScheme<AuthenticationSchemeOptions, SessionAuthHandler>(SessionAuthHandler.Name, null);
@@ -37,8 +40,8 @@ if (args.Contains("submit-templates"))
     await scope.ServiceProvider.GetRequiredService<WhatsAppClient>().SubmitTemplatesAsync();
     return;
 }
-if (!app.Environment.IsDevelopment() && !app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<WhatsAppOptions>>().Value.Connected)
-    throw new InvalidOperationException("Fill in the WhatsApp settings before running outside Development: login codes are sent there.");
+if (!app.Environment.IsDevelopment() && !whatsApp && !codesInLog)
+    throw new InvalidOperationException("Login codes are sent on WhatsApp, so fill in the WhatsApp settings. Until then, Login:CodesInLog=true writes them to this log.");
 SeedOwner(app.Services.GetRequiredService<Store>());
 
 app.UseCors();
