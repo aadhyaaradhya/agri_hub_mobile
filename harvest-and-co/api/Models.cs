@@ -64,6 +64,9 @@ public class Offer
 
     /// <summary>Null while the broker doesn't know who it is: other brokers and traders often say so only when a deal is made.</summary>
     public required Guid? SupplierId { get; set; }
+
+    /// <summary>The trader or broker it came through. Names the lot until the supplier is known. Seen by the broker only.</summary>
+    public string? ContactName { get; set; }
     public required Grade Grade { get; set; }
     public required long QuantityKg { get; set; }
 
@@ -88,6 +91,9 @@ public class Inquiry
 
     /// <summary>Null while the broker doesn't know who it is. A deal can't be booked before that.</summary>
     public required Guid? BuyerId { get; set; }
+
+    /// <summary>The trader or broker it came through. Names the inquiry until the buyer is known. Seen by the broker only.</summary>
+    public string? ContactName { get; set; }
 
     /// <summary>Purity here is the lowest the buyer accepts.</summary>
     public required Grade Grade { get; set; }

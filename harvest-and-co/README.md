@@ -93,9 +93,10 @@ The rules are in `api/Grade.cs` and `api/Matching.cs`.
 
 ## Supply or demand without a party
 
-Other brokers and traders often say who the supplier or buyer is only when a deal is made. So a broker can add a lot or a demand with no supplier or buyer, match it, and bargain over it.
+Other brokers and traders often say who the supplier or buyer is only when a deal is made. So a broker can add a lot or a demand with only a lead contact name, match it, and bargain over it.
 
-- The party is added from the lot, the demand or the match: one that is there already, or a new one with every detail.
+- The lead contact is the trader or broker it came through. It is compulsory while there is no company, and it is the entry's name until then. It stays on record afterwards, and only the broker ever sees it.
+- The company is added from the lot, the demand or the match: one that is there already, or a new one with every detail.
 - A quote needs the buyer. Locking a deal needs both. The server refuses either without them.
 - Once named, a party stays on that lot or demand. Before that, no supplier or buyer sees it and no message is sent.
 - Suppliers and buyers who add their own entries are always named on them.

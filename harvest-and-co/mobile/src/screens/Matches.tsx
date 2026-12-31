@@ -8,7 +8,7 @@ import { Button, ErrorText, Field, Press, T } from '../ui/basics';
 import { CertificateScreen } from './Certificate';
 import { Icon } from '../ui/icons';
 import { buyerLine, BuyerDealFacts, BuyerQuote, DealBody, DealForm, dealStep, QuoteForm, quoteStep } from './Deals';
-import { buyerName, supplierName } from '../ui/rows';
+import { partyName } from '../ui/rows';
 import { DealMessages } from './WhatsApp';
 import { Fact, PriceHistory, useAction } from './shared';
 
@@ -17,8 +17,8 @@ const steps: { status: MatchStatus; label: string }[] = [
 ];
 const stepOf = (m: { status: MatchStatus }) => steps.findIndex((s) => s.status === m.status);
 
-const unnamed = (m: BrokerMatch) => (!m.supplierId && !m.buyerId ? 'supplier and buyer' : !m.supplierId ? 'supplier' : !m.buyerId ? 'buyer' : null);
-const priceStep = (m: BrokerMatch) => ({ text: m.buyPricePerKg && m.sellPricePerKg ? unnamed(m) ? `Add the ${unnamed(m)}, then lock the deal` : 'Lock the deal once both sides agree' : m.sellPricePerKg || m.buyPricePerKg ? 'Agree the other price' : 'Enter your prices', mine: true });
+const unnamed = (m: BrokerMatch) => (!m.supplierId && !m.buyerId ? 'both companies' : !m.supplierId ? "the supplier's company" : !m.buyerId ? "the buyer's company" : null);
+const priceStep = (m: BrokerMatch) => ({ text: m.buyPricePerKg && m.sellPricePerKg ? unnamed(m) ? `Add ${unnamed(m)}, then lock the deal` : 'Lock the deal once both sides agree' : m.sellPricePerKg || m.buyPricePerKg ? 'Agree the other price' : 'Enter your prices', mine: true });
 /** The broker's two prices and what is between them. */
 function margin(m: BrokerMatch) {
   const [buy, sell] = m.deal ? [m.deal.buyPricePerKg, m.deal.sellPricePerKg] : [m.buyPricePerKg, m.sellPricePerKg];
@@ -50,8 +50,8 @@ export function MatchRow({ match, onPress }: { match: BrokerMatch; onPress: () =
     <Press onPress={onPress} give={0.985} style={styles.row}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Party tint={color.supply} name={supplierName(match.supplierCompany)} />
-          <Party tint={color.demand} name={buyerName(match.buyerCompany)} />
+          <Party tint={color.supply} name={partyName(match.supplierCompany, match.supplierContact)} />
+          <Party tint={color.demand} name={partyName(match.buyerCompany, match.buyerContact)} />
         </View>
         <View style={{ alignItems: 'flex-end' }}>
           <T size={20} weight="heavy">{quantityText(match.quantityKg)}</T>
@@ -102,8 +102,10 @@ export function MatchSheet({ match: opened }: { match: BrokerMatch }) {
       {match.status === 'booked' && <DealBody match={match} />}
       {match.status === 'booked' && <T size={20} weight="bold">Details</T>}
       <View>
-        <Fact label="Supplier" value={supplierName(match.supplierCompany)} />
-        <Fact label="Buyer" value={buyerName(match.buyerCompany)} />
+        <Fact label="Supplier" value={match.supplierCompany ?? `${partyName(null, match.supplierContact)}, no company yet`} />
+        {match.supplierCompany && match.supplierContact ? <Fact label="Supply came through" value={match.supplierContact} /> : null}
+        <Fact label="Buyer" value={match.buyerCompany ?? `${partyName(null, match.buyerContact)}, no company yet`} />
+        {match.buyerCompany && match.buyerContact ? <Fact label="Demand came through" value={match.buyerContact} /> : null}
         <Fact label="Lot" value={gradeText(match.grade)} />
         <Fact label="Asked for" value={gradeText(match.wantedGrade, true)} />
         {wish?.buyerPricePerKg ? <Fact label="Buyer's price" value={`${rupees(wish.buyerPricePerKg)} per kg`} /> : null}
@@ -137,7 +139,7 @@ export function MatchSheet({ match: opened }: { match: BrokerMatch }) {
       )}
       {match.status === 'matched' && sample && sample.status !== 'received' && (
         <>
-          <T size={17} tone={color.inkSoft}>{sample.status === 'sent' ? `${match.supplierCompany ?? 'The supplier'} has sent it${sample.supplierCourier ? `: ${sample.supplierCourier}` : ''}.` : match.supplierCompany ? `${match.supplierCompany} can see your request, asked ${ago(sample.requestedAt)}.` : `You asked for it ${ago(sample.requestedAt)}.`} When it arrives, write {sample.code} on the packet.</T>
+          <T size={17} tone={color.inkSoft}>{sample.status === 'sent' ? `${partyName(match.supplierCompany, match.supplierContact)} has sent it${sample.supplierCourier ? `: ${sample.supplierCourier}` : ''}.` : match.supplierCompany ? `${match.supplierCompany} can see your request, asked ${ago(sample.requestedAt)}.` : `You asked for it ${ago(sample.requestedAt)}.`} When it arrives, write {sample.code} on the packet.</T>
           <Button label="I have the sample" busy={busy === 'got'} disabled={!!busy} onPress={() => run('got', () => api.markSampleReceived(sample.id), 'Sample received')} />
         </>
       )}
@@ -197,7 +199,7 @@ export function FindDeal({ inquiry, offer, done }: { inquiry?: Inquiry; offer?: 
   const [picked, setPicked] = useState<Choice | null>(null);
   // Read fresh, because a party can be named while this is open.
   const { offers, inquiries } = useSession();
-  const nameOf = (c: Choice) => (c.wanted ? buyerName(inquiries.find((i) => i.id === c.inquiryId)?.buyerCompany) : supplierName(offers.find((o) => o.id === c.offerId)?.supplierCompany));
+  const nameOf = (c: Choice) => { const [i, o] = [inquiries.find((x) => x.id === c.inquiryId), offers.find((x) => x.id === c.offerId)]; return c.wanted ? partyName(i?.buyerCompany, i?.contactName) : partyName(o?.supplierCompany, o?.contactName); };
   useEffect(() => {
     const priceOf = (o: Offer) => o.negotiatedPricePerKg ?? o.askingPricePerKg;
     const search = inquiry

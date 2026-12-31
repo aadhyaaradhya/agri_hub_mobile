@@ -91,6 +91,10 @@ export const prices = (p: { buyPricePerKg?: number | null; sellPricePerKg?: numb
   ([p.buyPricePerKg, p.sellPricePerKg].every((x) => x === null || x === undefined || validPrice(x)) ? null : 'Enter the price per kg.');
 export const unbooked = (m: Match | undefined): Problem => step(m, null) ?? (m!.status === 'booked' ? 'This deal is already booked.' : null);
 
+/** A lot or a demand needs a company or, until that is known, the name of whoever it came through. */
+export const contact = (name: string | null | undefined, partyId: string | null | undefined, side: 'supplier' | 'buyer'): Problem =>
+  ((name ?? '').length > 100 ? 'Keep the lead contact name under 100 characters.' : !partyId && !name?.trim() ? `Enter a lead contact name, or choose a ${side}.` : null);
+
 /** Accounts, dues and bills all need to know who a deal is with. */
 export const named = (supplierId: string | null, buyerId: string | null): Problem =>
   (supplierId === null ? 'Add the supplier before you lock the deal.' : buyerId === null ? 'Add the buyer before you lock the deal.' : null);

@@ -109,9 +109,12 @@ check('a book from before the history still opens, and starts one', (() => { con
 
 // ---------- Supply and demand without a party ----------
 {
-  await api.addOffer({ grade: husk, quantityKg: 2000, askingPricePerKg: 90, note: 'from a broker' }); await api.addInquiry({ grade: husk, quantityKg: 2000, note: '' });
+  const bare = { grade: husk, quantityKg: 2000, note: '' };
+  for (const contactName of [undefined, null, '', '  ', 'x'.repeat(101)]) check(`without a company, a lead contact of ${JSON.stringify(contactName)?.slice(0, 9)} is refused`, !!(await throws(() => api.addOffer({ ...bare, askingPricePerKg: 90, contactName }))) && !!(await throws(() => api.addInquiry({ ...bare, contactName }))));
+  await api.addOffer({ ...bare, askingPricePerKg: 90, contactName: ' Ramesh ' }); await api.addInquiry({ ...bare, contactName: 'Suresh' });
   const lot = (await api.offers()).find((o) => o.supplierId === null)!, want = (await api.inquiries()).find((i) => i.buyerId === null)!;
-  check('both are kept without a party', !!lot && !!want && lot.supplierCompany === null && want.buyerCompany === null);
+  check('both are kept without a party', !!lot && !!want && lot.supplierCompany === null && want.buyerCompany === null && lot.contactName === 'Ramesh' && want.contactName === 'Suresh');
+  check('the lead contact can be corrected but not emptied', !!(await throws(() => api.updateOffer(lot.id, { ...bare, askingPricePerKg: 90, contactName: '' }))) && (await throws(() => api.updateOffer(lot.id, { ...bare, askingPricePerKg: 90, contactName: 'Ramesh Patel' }))) === null && move('supply', 'contactName').some(([a, b]) => a === 'Ramesh' && b === 'Ramesh Patel'));
   check('two unnamed sides are not taken for one company', (await api.candidates(want.id)).some((c) => c.offer.id === lot.id));
   await api.addMatch({ offerId: lot.id, inquiryId: want.id, quantityKg: 2000, acceptLowerGrade: false, buyPricePerKg: 90, sellPricePerKg: 95 });
   const open = (await api.brokerMatches()).find((x) => x.offerId === lot.id)!, now = { ...deal, quantityKg: 2000 };
@@ -119,8 +122,9 @@ check('a book from before the history still opens, and starts one', (() => { con
   check('a backup with unnamed entries opens', readBackup(text).lots === 2);
   const change = (f: (b: any) => void) => { const x = JSON.parse(text); f(x.book); return JSON.stringify(x); };
   check('a lot whose supplier is gone is still refused', !!(await throws(() => readBackup(change((x) => { x.offers.find((o: any) => o.id === lot.id).supplierId = '9999'; })))));
+  check('a lot with neither a company nor a contact is refused', !!(await throws(() => readBackup(change((x) => { x.offers.find((o: any) => o.id === lot.id).contactName = null; })))));
   check('and so is a name without a party', !!(await throws(() => readBackup(change((x) => { x.offers.find((o: any) => o.id === lot.id).supplierCompany = 'X'; })))));
-  check('and a booked deal without one', !!(await throws(() => readBackup(change((x) => { Object.assign(x.offers.find((o: any) => o.id !== lot.id), { supplierId: null, supplierCompany: null, supplierCity: null }); })))));
+  check('and a booked deal without one', !!(await throws(() => readBackup(change((x) => { Object.assign(x.offers.find((o: any) => o.id !== lot.id), { supplierId: null, supplierCompany: null, supplierCity: null, contactName: 'X' }); })))));
   check('locking needs the supplier', /Add the supplier/.test((await throws(() => api.book(open.id, now))) ?? ''));
   check('a buyer who only buys can\'t be the supplier', !!(await throws(() => api.setSupplier(lot.id, b.id))));
   await api.setSupplier(lot.id, s.id);
@@ -128,7 +132,7 @@ check('a book from before the history still opens, and starts one', (() => { con
   check('two taps name the buyer once', (await Promise.allSettled([api.setBuyer(want.id, b.id), api.setBuyer(want.id, b.id)])).filter((t) => t.status === 'fulfilled').length === 1);
   check('once named it stays', !!(await throws(() => api.setSupplier(lot.id, s.id))));
   await api.book(open.id, now);
-  check('then it locks, with both names', (await api.brokerMatches()).some((x) => x.id === open.id && x.status === 'booked' && x.supplierCompany === 'C1' && x.buyerCompany === 'C2'));
+  check('then it locks, with both names', (await api.brokerMatches()).some((x) => x.id === open.id && x.status === 'booked' && x.supplierCompany === 'C1' && x.buyerCompany === 'C2' && x.supplierContact === 'Ramesh Patel' && x.buyerContact === 'Suresh'));
   check('naming is in the history', move('supply', 'supplierId').length === 1 && move('demand', 'buyerId').length === 1);
 }
 

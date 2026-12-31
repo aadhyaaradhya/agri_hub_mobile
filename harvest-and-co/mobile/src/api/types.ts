@@ -83,6 +83,8 @@ export type Offer = {
   supplierId?: string | null;
   supplierCompany?: string | null;
   supplierCity?: string | null;
+  /** The trader or broker it came through. It names the lot until the supplier is known. */
+  contactName?: string | null;
   negotiatedPricePerKg?: number | null;
   certificate?: Certificate | null;
 };
@@ -99,6 +101,8 @@ export type Inquiry = {
   buyerId?: string | null;
   buyerCompany?: string | null;
   buyerCity?: string | null;
+  /** The trader or broker it came through. It names the demand until the buyer is known. */
+  contactName?: string | null;
   /** What the buyer told the broker they would pay. */
   buyerPricePerKg?: number | null;
 };
@@ -178,6 +182,8 @@ export type BrokerMatch = MatchBase & {
   /** Null while not named. A booked deal always has both. */
   supplierCompany: string | null;
   buyerCompany: string | null;
+  supplierContact: string | null;
+  buyerContact: string | null;
   wantedGrade: Grade;
   pricePerKg: number;
   sample: Sample | null;
@@ -253,9 +259,9 @@ export interface Api {
   setPersonRole(id: string, role: PartyRole): Promise<void>;
   decide(id: string, approve: boolean, reason?: string): Promise<void>;
   offers(): Promise<Offer[]>;
-  updateOffer(id: string, body: { grade: Grade; quantityKg: number; askingPricePerKg: number; note: string }): Promise<void>;
-  updateInquiry(id: string, body: { grade: Grade; quantityKg: number; note: string; buyerPricePerKg?: number | null }): Promise<void>;
-  addOffer(body: { supplierId?: string; grade: Grade; quantityKg: number; askingPricePerKg: number; note: string }): Promise<void>;
+  updateOffer(id: string, body: { grade: Grade; quantityKg: number; askingPricePerKg: number; note: string; contactName?: string | null }): Promise<void>;
+  updateInquiry(id: string, body: { grade: Grade; quantityKg: number; note: string; buyerPricePerKg?: number | null; contactName?: string | null }): Promise<void>;
+  addOffer(body: { supplierId?: string; grade: Grade; quantityKg: number; askingPricePerKg: number; note: string; contactName?: string | null }): Promise<void>;
   /** Only while it has none. */
   setSupplier(offerId: string, personId: string): Promise<void>;
   setNegotiatedPrice(id: string, pricePerKg: number | null): Promise<void>;
@@ -264,7 +270,7 @@ export interface Api {
   setLetterhead(head: Letterhead): Promise<void>;
   closeOffer(id: string): Promise<void>;
   inquiries(): Promise<Inquiry[]>;
-  addInquiry(body: { buyerId?: string; grade: Grade; quantityKg: number; note: string; buyerPricePerKg?: number | null }): Promise<void>;
+  addInquiry(body: { buyerId?: string; grade: Grade; quantityKg: number; note: string; buyerPricePerKg?: number | null; contactName?: string | null }): Promise<void>;
   setBuyer(inquiryId: string, personId: string): Promise<void>;
   closeInquiry(id: string): Promise<void>;
   /** How the prices of one lot, demand or match moved, oldest first. */

@@ -31,12 +31,17 @@ export function AddStock({ kind, close, edit, locked }: { kind: 'supply' | 'dema
   const [amount, setAmount] = useState(edit ? String(edit.quantityKg / inKg[first]) : '1');
   const [price, setPrice] = useState(edit && 'askingPricePerKg' in edit ? String(edit.askingPricePerKg) : edit && 'buyerPricePerKg' in edit && edit.buyerPricePerKg ? String(edit.buyerPricePerKg) : '');
   const [note, setNote] = useState(edit?.note ?? '');
+  const [contact, setContact] = useState(edit?.contactName ?? '');
+  const named = edit ? !!('askingPricePerKg' in edit ? edit.supplierId : (edit as Inquiry).buyerId) : !!party;
+  // Once the company is there, the contact stays on record and can still be corrected.
+  const askContact = isBroker(me) && (!named || !!edit?.contactName);
+  const contactName = askContact ? contact : null;
   const booked = edit?.bookedKg ?? 0;
 
   const look = supply ? { tint: color.supply, ink: color.ink } : { tint: color.demand, ink: color.white };
   const kg = Math.round(Number(amount || 0) * inKg[unit]);
   const value = kg * Number(price || 0);
-  const missing = [!gradeReady(grade) && 'purity', !(kg > 0) && 'quantity', supply && !(Number(price) > 0) && 'asking price'].filter(Boolean);
+  const missing = [askContact && !named && !contact.trim() && (!edit && parties.length ? `${kind === 'supply' ? 'supplier' : 'buyer'} or lead contact name` : 'lead contact name'), !gradeReady(grade) && 'purity', !(kg > 0) && 'quantity', supply && !(Number(price) > 0) && 'asking price'].filter(Boolean);
 
   const changeUnit = (next: Unit) => {
     if (kg) setAmount(String(Number((kg / inKg[next]).toFixed(4))));
@@ -45,22 +50,22 @@ export function AddStock({ kind, close, edit, locked }: { kind: 'supply' | 'dema
   const step = (by: number) => setAmount(String(Math.max(0, Number((Number(amount || 0) + by * (unit === 'kg' ? 100 : 1)).toFixed(4)))));
 
   const save = () => edit ? run('save', () => supply
-    ? api.updateOffer(edit.id, { grade, quantityKg: kg, askingPricePerKg: Number(price), note })
-    : api.updateInquiry(edit.id, { grade, quantityKg: kg, note, buyerPricePerKg: Number(price) || null }), supply ? 'Supply corrected' : 'Demand corrected') : run('save', () => supply
-    ? api.addOffer({ supplierId: party ?? undefined, grade, quantityKg: kg, askingPricePerKg: Number(price), note })
-    : api.addInquiry({ buyerId: party ?? undefined, grade, quantityKg: kg, note, buyerPricePerKg: Number(price) || null }), supply ? 'Supply added' : isBroker(me) ? 'Demand added' : 'Inquiry added');
+    ? api.updateOffer(edit.id, { grade, quantityKg: kg, askingPricePerKg: Number(price), note, contactName })
+    : api.updateInquiry(edit.id, { grade, quantityKg: kg, note, buyerPricePerKg: Number(price) || null, contactName }), supply ? 'Supply corrected' : 'Demand corrected') : run('save', () => supply
+    ? api.addOffer({ supplierId: party ?? undefined, grade, quantityKg: kg, askingPricePerKg: Number(price), note, contactName })
+    : api.addInquiry({ buyerId: party ?? undefined, grade, quantityKg: kg, note, buyerPricePerKg: Number(price) || null, contactName }), supply ? 'Supply added' : isBroker(me) ? 'Demand added' : 'Inquiry added');
 
   return (
     <>
-      {!edit && isBroker(me) && (
+      {!edit && isBroker(me) && parties.length > 0 && (
         <View style={{ gap: 8 }}>
           <T size={15} weight="medium" tone={color.inkSoft}>{supply ? 'Supplier (optional)' : 'Buyer (optional)'}</T>
-          {parties.length > 0 && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {parties.map((p) => <Chip key={p.id} label={p.company} on={p.id === party} {...look} onPress={() => setParty(p.id === party ? null : p.id)} />)}
-          </View>}
-          {!party && <T size={15} tone={color.inkSoft}>{`No name yet? Leave this empty. You add the ${supply ? 'supplier' : 'buyer'} before you lock the deal.`}</T>}
+          </View>
         </View>
       )}
+      {askContact && <Field label="Lead contact name" value={contact} onChangeText={setContact} maxLength={100} hint={named ? 'Who it came through. Only you see this.' : `The trader or broker it came through. Only you see this. You add the ${supply ? "supplier's" : "buyer's"} company and GST number before you lock the deal.`} />}
       {locked ? <T size={16} tone={color.inkSoft}>{gradeText(grade, !supply)}. The type and purity can't change any more, because there is already a sample or a match. If they are wrong, close this and add a new one.</T>
         : <GradePicker value={grade} onChange={setGrade} wanted={!supply} {...look} />}
       <View style={{ gap: 10 }}>
@@ -110,6 +115,7 @@ export function OfferSheet({ offer: opened, close, toMatches }: { offer: Offer; 
         {offer.bookedKg ? <Fact label="Booked" value={`${quantityText(offer.bookedKg)}, ${quantityText(offer.quantityKg - offer.bookedKg)} left`} /> : null}
         <Fact label="Grade" value={gradeText(offer.grade)} />
         <Fact label="Asking price" value={`${rupees(offer.askingPricePerKg)} per kg`} />
+        {offer.supplierCompany && offer.contactName ? <Fact label="Came through" value={offer.contactName} /> : null}
         {offer.supplierCity ? <Fact label="City" value={offer.supplierCity} /> : null}
         {offer.note ? <Fact label="Other details" value={offer.note} /> : null}
         <Fact label="Added" value={ago(offer.createdAt)} />
@@ -152,6 +158,7 @@ export function InquirySheet({ inquiry: opened, close, toMatches }: { inquiry: I
         {inquiry.bookedKg ? <Fact label="Booked" value={`${quantityText(inquiry.bookedKg)}, ${quantityText(left)} still needed`} /> : null}
         <Fact label="Grade" value={gradeText(inquiry.grade, true)} />
         {inquiry.buyerPricePerKg ? <Fact label="Buyer's price" value={`${rupees(inquiry.buyerPricePerKg)} per kg`} /> : null}
+        {inquiry.buyerCompany && inquiry.contactName ? <Fact label="Came through" value={inquiry.contactName} /> : null}
         {inquiry.buyerCity ? <Fact label="City" value={inquiry.buyerCity} /> : null}
         {inquiry.note ? <Fact label="Other details" value={inquiry.note} /> : null}
         <Fact label="Asked" value={ago(inquiry.createdAt)} />

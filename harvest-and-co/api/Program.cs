@@ -229,13 +229,14 @@ signedIn.MapPost("/offers", (OfferRequest body, ClaimsPrincipal who, Store store
     if (GradeRules.Parse(body.Grade, out var grade) is { } gradeError) return Problem(gradeError);
     if (!ValidPrice(body.AskingPricePerKg)) return Problem("Enter the asking price per kg.");
     if (body.Note?.Length > 500) return Problem("Keep the details under 500 characters.");
-    // A broker may leave the supplier out, and name them later.
+    // A broker may give only a contact name, and add the supplier later.
     var supplier = me.Is(Role.Supplier) ? me : PartyFor(s, me, body.SupplierId, Role.Supplier);
     if (supplier is null && body.SupplierId is not null) return Problem("Choose one of your approved suppliers.");
+    if (me.Is(Role.Broker) && ContactError(body.ContactName, supplier?.Id, "supplier") is { } contactError) return Problem(contactError);
     var offer = new Offer
     {
         BrokerId = supplier?.BrokerId ?? me.Id, SupplierId = supplier?.Id, Grade = grade, QuantityKg = body.QuantityKg,
-        AskingPricePerKg = body.AskingPricePerKg, Note = NullIfEmpty(body.Note),
+        AskingPricePerKg = body.AskingPricePerKg, Note = NullIfEmpty(body.Note), ContactName = me.Is(Role.Broker) ? NullIfEmpty(body.ContactName) : null,
     };
     s.Offers.Add(offer);
     Notify.SupplyAdded(s, offer, byBroker: me.Is(Role.Broker));
@@ -255,7 +256,8 @@ signedIn.MapPut("/offers/{id:guid}", (Guid id, OfferRequest body, ClaimsPrincipa
     if (grade != offer.Grade && (s.Samples.Exists(x => x.OfferId == id) || s.Matches.Exists(m => m.OfferId == id && Matching.IsActive(m))))
         return Problem("This lot already has a sample or a match, so its type and purity can't change. Close it and add a new one.");
     if (offer.Certificate is not null && grade.Product != Product.Husk) return Problem("This lot has a lab certificate, so it stays husk.");
-    (offer.Grade, offer.QuantityKg, offer.AskingPricePerKg, offer.Note) = (grade, body.QuantityKg, body.AskingPricePerKg, NullIfEmpty(body.Note));
+    if (ContactError(body.ContactName, offer.SupplierId, "supplier") is { } contactError) return Problem(contactError);
+    (offer.Grade, offer.QuantityKg, offer.AskingPricePerKg, offer.Note, offer.ContactName) = (grade, body.QuantityKg, body.AskingPricePerKg, NullIfEmpty(body.Note), NullIfEmpty(body.ContactName));
     return Results.Ok(ForBroker(s, offer));
 }));
 
@@ -314,7 +316,8 @@ signedIn.MapPost("/inquiries", (InquiryRequest body, ClaimsPrincipal who, Store 
     if (body.BuyerPricePerKg is { } price && !ValidPrice(price)) return Problem("Enter a price per kg.");
     var buyer = me.Is(Role.Buyer) ? me : PartyFor(s, me, body.BuyerId, Role.Buyer);
     if (buyer is null && body.BuyerId is not null) return Problem("Choose one of your approved buyers.");
-    var inquiry = new Inquiry { BrokerId = buyer?.BrokerId ?? me.Id, BuyerId = buyer?.Id, Grade = grade, QuantityKg = body.QuantityKg, Note = NullIfEmpty(body.Note), BuyerPricePerKg = me.Is(Role.Broker) ? body.BuyerPricePerKg : null };
+    if (me.Is(Role.Broker) && ContactError(body.ContactName, buyer?.Id, "buyer") is { } contactError) return Problem(contactError);
+    var inquiry = new Inquiry { BrokerId = buyer?.BrokerId ?? me.Id, BuyerId = buyer?.Id, Grade = grade, QuantityKg = body.QuantityKg, Note = NullIfEmpty(body.Note), BuyerPricePerKg = me.Is(Role.Broker) ? body.BuyerPricePerKg : null, ContactName = me.Is(Role.Broker) ? NullIfEmpty(body.ContactName) : null };
     s.Inquiries.Add(inquiry);
     Notify.DemandAdded(s, inquiry, byBroker: me.Is(Role.Broker));
     return me.Is(Role.Broker) ? Results.Ok(InquiryForBroker(s, inquiry)) : Results.Ok(InquiryForBuyer(s, inquiry));
@@ -331,7 +334,8 @@ signedIn.MapPut("/inquiries/{id:guid}", (Guid id, InquiryRequest body, ClaimsPri
     if (body.QuantityKg < s.BookedKg(inquiry)) return Problem($"{s.BookedKg(inquiry):N0} kg is already booked.");
     if (grade != inquiry.Grade && s.Matches.Exists(m => m.InquiryId == id && Matching.IsActive(m)))
         return Problem("This demand already has a match, so its type and purity can't change. Close it and add a new one.");
-    (inquiry.Grade, inquiry.QuantityKg, inquiry.Note, inquiry.BuyerPricePerKg) = (grade, body.QuantityKg, NullIfEmpty(body.Note), body.BuyerPricePerKg);
+    if (ContactError(body.ContactName, inquiry.BuyerId, "buyer") is { } contactError) return Problem(contactError);
+    (inquiry.Grade, inquiry.QuantityKg, inquiry.Note, inquiry.BuyerPricePerKg, inquiry.ContactName) = (grade, body.QuantityKg, NullIfEmpty(body.Note), body.BuyerPricePerKg, NullIfEmpty(body.ContactName));
     return Results.Ok(InquiryForBroker(s, inquiry));
 }));
 

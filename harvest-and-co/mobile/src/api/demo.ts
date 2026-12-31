@@ -39,11 +39,11 @@ const people: Person[] = [
 
 const offer = (o: Partial<StoredOffer> & { supplierId: string | null; grade: Grade; quantityKg: number; askingPricePerKg: number }): StoredOffer => {
   const p = people.find((x) => x.id === o.supplierId);
-  return { id: id(), note: null, open: true, bookedKg: 0, createdAt: new Date().toISOString(), negotiatedPricePerKg: null, certificate: null, supplierCompany: p?.company ?? null, supplierCity: p?.city ?? null, ...o };
+  return { id: id(), note: null, open: true, bookedKg: 0, createdAt: new Date().toISOString(), negotiatedPricePerKg: null, certificate: null, supplierCompany: p?.company ?? null, supplierCity: p?.city ?? null, contactName: null, ...o };
 };
 const inquiry = (i: Partial<StoredInquiry> & { buyerId: string | null; grade: Grade; quantityKg: number }): StoredInquiry => {
   const p = people.find((x) => x.id === i.buyerId);
-  return { id: id(), note: null, open: true, bookedKg: 0, createdAt: new Date().toISOString(), buyerPricePerKg: null, buyerCompany: p?.company ?? null, buyerCity: p?.city ?? null, ...i };
+  return { id: id(), note: null, open: true, bookedKg: 0, createdAt: new Date().toISOString(), buyerPricePerKg: null, buyerCompany: p?.company ?? null, buyerCity: p?.city ?? null, contactName: null, ...i };
 };
 
 const g = (product: Product, purity: number | null = null, mesh: number | null = null): Grade => ({ product, purity, mesh });
@@ -195,8 +195,8 @@ function wellFormed(s: Snapshot): boolean {
   if (!ids.every(filled) || new Set(ids).size !== ids.length || ids.some((x) => Number(x) >= s.nextId)) return false;
   const has = (list: { id: string }[]) => { const known = new Set(list.map((x) => x.id)); return (x: string) => known.has(x); };
   const person = has(s.people), lot = has(s.offers), wish = has(s.inquiries);
-  // A lot or demand either has its party, or is still waiting for one.
-  const party = (id: string | null, company: string | null) => (id === null ? company === null : person(id) && filled(company));
+  // A lot or demand has its party, or else the name of whoever it came through.
+  const party = (id: string | null, company: string | null, contact: unknown) => maybe(contact) && (id === null ? company === null && filled(contact) : person(id) && filled(company));
   const named = new Set([...s.offers.filter((o) => o.supplierId !== null), ...s.inquiries.filter((i) => i.buyerId !== null)].map((x) => x.id));
   const phones = new Set(s.contacts.map(([number, c]) => (typeof c.whatsApp === 'boolean' && ['en', 'gu', 'hi'].includes(c.language) ? number : '')));
   const gradeOk = (x: Grade) => rules.grade(x) === null;
@@ -206,8 +206,8 @@ function wellFormed(s: Snapshot): boolean {
     && d.payments.every((p) => filled(p.id) && (p.side === 'buyer' || p.side === 'supplier') && amount(p.amount) && date(p.paidOn) && maybe(p.reference));
   return phones.has(s.owner.phone) && (!s.owner.letterhead || rules.letterhead(s.owner.letterhead) === null)
     && s.people.every((p) => partyRoles.includes(p.role) && ['approved', 'pending', 'rejected'].includes(p.status) && [p.name, p.company, p.city, p.gstin, p.phone].every(filled) && phones.has(p.phone) && date(p.createdAt) && (p.earlier === undefined || p.earlier.every((e) => filled(e.company) && filled(e.gstin) && date(e.until))))
-    && s.offers.every((o) => party(o.supplierId, o.supplierCompany) && gradeOk(o.grade) && amount(o.quantityKg) && amount(o.askingPricePerKg) && amount(o.bookedKg) && (o.negotiatedPricePerKg === null || amount(o.negotiatedPricePerKg)) && (!o.certificate || rules.certificate(o.certificate, o.grade) === null) && typeof o.open === 'boolean' && maybe(o.note) && date(o.createdAt))
-    && s.inquiries.every((i) => party(i.buyerId, i.buyerCompany) && gradeOk(i.grade) && amount(i.quantityKg) && amount(i.bookedKg) && rules.maybePrice(i.buyerPricePerKg) === null && typeof i.open === 'boolean' && maybe(i.note) && date(i.createdAt))
+    && s.offers.every((o) => party(o.supplierId, o.supplierCompany, o.contactName) && gradeOk(o.grade) && amount(o.quantityKg) && amount(o.askingPricePerKg) && amount(o.bookedKg) && (o.negotiatedPricePerKg === null || amount(o.negotiatedPricePerKg)) && (!o.certificate || rules.certificate(o.certificate, o.grade) === null) && typeof o.open === 'boolean' && maybe(o.note) && date(o.createdAt))
+    && s.inquiries.every((i) => party(i.buyerId, i.buyerCompany, i.contactName) && gradeOk(i.grade) && amount(i.quantityKg) && amount(i.bookedKg) && rules.maybePrice(i.buyerPricePerKg) === null && typeof i.open === 'boolean' && maybe(i.note) && date(i.createdAt))
     && s.samples.every((x) => filled(x.id) && lot(x.offerId) && ['requested', 'sent', 'received'].includes(x.status) && filled(x.code) && date(x.requestedAt))
     && s.matches.every((m) => lot(m.offerId) && wish(m.inquiryId) && ['matched', 'samplesent', 'approved', 'rejected', 'booked', 'cancelled'].includes(m.status) && amount(m.quantityKg) && [m.buyPricePerKg, m.sellPricePerKg].every((x) => x === undefined || x === null || amount(x)) && date(m.createdAt) && (m.sentAt === null || date(m.sentAt)) && maybe(m.courier) && maybe(m.feedback)
       && (m.deal ? dealOk(m.deal) && named.has(m.offerId) && named.has(m.inquiryId) : m.status !== 'booked') && (!m.quote || (amount(m.quote.pricePerKg) && amount(m.quote.brokeragePerKg) && amount(m.quote.total) && date(m.quote.validUntil))))
@@ -276,16 +276,16 @@ const checks: { [K in keyof Api]?: (...a: Parameters<Api[K]>) => rules.Problem }
   updateOffer: (offerId, b) => { const o = byId(offers, offerId);
     return !o?.open ? NONE : rules.stock(b) ?? (rules.validPrice(b.askingPricePerKg) ? null : 'Enter the asking price per kg.') ?? rules.keepsBooked(b.quantityKg, o.bookedKg)
       ?? (!sameGrade(o.grade, b.grade) && (samples.some((x) => x.offerId === offerId) || matches.some((m) => m.offerId === offerId && !ended(m))) ? "This lot already has a sample or a match, so its type and purity can't change. Close it and add a new one." : null)
-      ?? (o.certificate && b.grade.product !== 'husk' ? 'This lot has a lab certificate, so it stays husk.' : null); },
+      ?? (o.certificate && b.grade.product !== 'husk' ? 'This lot has a lab certificate, so it stays husk.' : null) ?? rules.contact(b.contactName, o.supplierId, 'supplier'); },
   updateInquiry: (inquiryId, b) => { const i = byId(inquiries, inquiryId);
     return !i?.open ? NONE : rules.stock(b) ?? rules.maybePrice(b.buyerPricePerKg) ?? rules.keepsBooked(b.quantityKg, i.bookedKg)
-      ?? (!sameGrade(i.grade, b.grade) && matches.some((m) => m.inquiryId === inquiryId && !ended(m)) ? "This demand already has a match, so its type and purity can't change. Close it and add a new one." : null); },
+      ?? (!sameGrade(i.grade, b.grade) && matches.some((m) => m.inquiryId === inquiryId && !ended(m)) ? "This demand already has a match, so its type and purity can't change. Close it and add a new one." : null) ?? rules.contact(b.contactName, i.buyerId, 'buyer'); },
   setPersonRole: (personId, role) => (!partyRoles.includes(role) ? 'Choose supplier, buyer or both.' : byId(people, personId)?.status !== 'approved' ? NONE
     : role === 'buyer' && offers.some((o) => o.supplierId === personId) ? 'They have supply in your book, so they stay a supplier.'
       : role === 'supplier' && inquiries.some((i) => i.buyerId === personId) ? 'They have demand in your book, so they stay a buyer.' : null),
   decide: (personId) => { const p = byId(people, personId); return !p ? NONE : p.status !== 'pending' ? 'This request has already been decided.' : null; },
-  addOffer: (b) => rules.stock(b) ?? (rules.validPrice(b.askingPricePerKg) ? null : 'Enter the asking price per kg.') ?? (partyOk(b.supplierId, 'supplier') ? null : 'Choose one of your approved suppliers.'),
-  addInquiry: (b) => rules.stock(b) ?? rules.maybePrice(b.buyerPricePerKg) ?? (partyOk(b.buyerId, 'buyer') ? null : 'Choose one of your approved buyers.'),
+  addOffer: (b) => rules.stock(b) ?? (rules.validPrice(b.askingPricePerKg) ? null : 'Enter the asking price per kg.') ?? (partyOk(b.supplierId, 'supplier') ? null : 'Choose one of your approved suppliers.') ?? (phone === owner.phone ? rules.contact(b.contactName, b.supplierId, 'supplier') : null),
+  addInquiry: (b) => rules.stock(b) ?? rules.maybePrice(b.buyerPricePerKg) ?? (partyOk(b.buyerId, 'buyer') ? null : 'Choose one of your approved buyers.') ?? (phone === owner.phone ? rules.contact(b.contactName, b.buyerId, 'buyer') : null),
   setSupplier: (offerId, personId) => { const o = byId(offers, offerId);
     return !o?.open ? NONE : o.supplierId !== null ? 'This lot already has a supplier.' : !personId || !partyOk(personId, 'supplier') ? 'Choose one of your approved suppliers.'
       : matches.some((m) => m.offerId === offerId && !ended(m) && byId(inquiries, m.inquiryId)!.buyerId === personId) ? 'They are the buyer in a match with this lot.' : null; },
@@ -405,8 +405,8 @@ function memoryApi(): Api {
       for (const i of inquiries) if (i.buyerId === personId) Object.assign(i, { buyerCompany: company, buyerCity: city });
     },
     async removePerson(personId) { const [gone] = people.splice(people.findIndex((p) => p.id === personId), 1); forgetContact(gone.phone); await wait(null); },
-    async updateOffer(offerId, { grade, quantityKg, askingPricePerKg, note }) { Object.assign(byId(offers, offerId)!, { grade, quantityKg, askingPricePerKg, note: note?.trim() || null }); await wait(null); },
-    async updateInquiry(inquiryId, { grade, quantityKg, note, buyerPricePerKg }) { Object.assign(byId(inquiries, inquiryId)!, { grade, quantityKg, note: note?.trim() || null, buyerPricePerKg: buyerPricePerKg ?? null }); await wait(null); },
+    async updateOffer(offerId, { grade, quantityKg, askingPricePerKg, note, contactName }) { Object.assign(byId(offers, offerId)!, { grade, quantityKg, askingPricePerKg, note: note?.trim() || null, contactName: contactName?.trim() || null }); await wait(null); },
+    async updateInquiry(inquiryId, { grade, quantityKg, note, buyerPricePerKg, contactName }) { Object.assign(byId(inquiries, inquiryId)!, { grade, quantityKg, note: note?.trim() || null, buyerPricePerKg: buyerPricePerKg ?? null, contactName: contactName?.trim() || null }); await wait(null); },
     async setPersonRole(personId, role) { byId(people, personId)!.role = role; await wait(null); },
     async useCompany() { return wait(whoAmI()); },
     async decide(personId, approve, reason) {
@@ -416,14 +416,14 @@ function memoryApi(): Api {
       tell(person, approve ? 'account_approved' : 'account_rejected', () => [person.name, approve ? owner.name! : reason || '-']);
     },
     offers: () => wait(newestFirst(isBroker() ? offers : offers.filter((o) => o.supplierId === self()?.id)
-      .map(({ negotiatedPricePerKg: _n, supplierCompany: _c, supplierCity: _t, supplierId: _s, ...own }) => own as StoredOffer))),
-    async addOffer({ supplierId, ...body }) { const o = offer({ ...body, note: body.note?.trim() || null, supplierId: supplierId ?? self()?.id ?? null }); offers.push(o); noteSupply(o, isBroker()); await wait(null); },
+      .map(({ negotiatedPricePerKg: _n, supplierCompany: _c, supplierCity: _t, supplierId: _s, contactName: _w, ...own }) => own as StoredOffer))),
+    async addOffer({ supplierId, ...body }) { const o = offer({ ...body, note: body.note?.trim() || null, contactName: (isBroker() && body.contactName?.trim()) || null, supplierId: supplierId ?? self()?.id ?? null }); offers.push(o); noteSupply(o, isBroker()); await wait(null); },
     async setSupplier(offerId, personId) { const o = byId(offers, offerId)!, p = personOf(personId)!; Object.assign(o, { supplierId: p.id, supplierCompany: p.company, supplierCity: p.city }); noteSupply(o, true); await wait(null); },
     async setNegotiatedPrice(offerId, price) { offers.find((o) => o.id === offerId)!.negotiatedPricePerKg = price; await wait(null); },
     async closeOffer(offerId) { offers.find((o) => o.id === offerId)!.open = false; endUnbooked((m) => m.offerId === offerId); await wait(null); },
     inquiries: () => wait(newestFirst(isBroker() ? inquiries : inquiries.filter((i) => i.buyerId === self()?.id)
-      .map(({ buyerCompany: _c, buyerCity: _t, buyerId: _b, buyerPricePerKg: _p, ...own }) => own as StoredInquiry))),
-    async addInquiry({ buyerId, ...body }) { const i = inquiry({ ...body, buyerPricePerKg: isBroker() ? body.buyerPricePerKg ?? null : null, note: body.note?.trim() || null, buyerId: buyerId ?? self()?.id ?? null }); inquiries.push(i); noteDemand(i, isBroker()); await wait(null); },
+      .map(({ buyerCompany: _c, buyerCity: _t, buyerId: _b, buyerPricePerKg: _p, contactName: _w, ...own }) => own as StoredInquiry))),
+    async addInquiry({ buyerId, ...body }) { const i = inquiry({ ...body, buyerPricePerKg: isBroker() ? body.buyerPricePerKg ?? null : null, note: body.note?.trim() || null, contactName: (isBroker() && body.contactName?.trim()) || null, buyerId: buyerId ?? self()?.id ?? null }); inquiries.push(i); noteDemand(i, isBroker()); await wait(null); },
     async setBuyer(inquiryId, personId) { const i = byId(inquiries, inquiryId)!, p = personOf(personId)!; Object.assign(i, { buyerId: p.id, buyerCompany: p.company, buyerCity: p.city }); noteDemand(i, true); await wait(null); },
     async closeInquiry(inquiryId) { inquiries.find((i) => i.id === inquiryId)!.open = false; endUnbooked((m) => m.inquiryId === inquiryId); await wait(null); },
     priceHistory: (recordId) => wait(isBroker() ? history.filter((c) => c.id === recordId && isPrice(c.field)).map(({ at, field, from, to }) => ({ at, by: null, field, from: from as number | null, to: to as number | null })) : []),
@@ -461,7 +461,7 @@ function memoryApi(): Api {
     brokerMatches: () => wait(newestFirst(matches).map((m): BrokerMatch => {
       const o = offers.find((x) => x.id === m.offerId)!;
       const i = inquiries.find((x) => x.id === m.inquiryId)!;
-      return { ...m, sampleSent: !!m.sentAt, quote: m.quote ?? null, deal: m.deal ? dealView(m.quantityKg, m.deal) : null, supplierId: o.supplierId, buyerId: i.buyerId, supplierCompany: o.supplierCompany, buyerCompany: i.buyerCompany, grade: o.grade, wantedGrade: i.grade, pricePerKg: o.negotiatedPricePerKg ?? o.askingPricePerKg, sample: samples.find((x) => x.offerId === o.id) ?? null };
+      return { ...m, sampleSent: !!m.sentAt, quote: m.quote ?? null, deal: m.deal ? dealView(m.quantityKg, m.deal) : null, supplierId: o.supplierId, buyerId: i.buyerId, supplierCompany: o.supplierCompany, buyerCompany: i.buyerCompany, supplierContact: o.contactName ?? null, buyerContact: i.contactName ?? null, grade: o.grade, wantedGrade: i.grade, pricePerKg: o.negotiatedPricePerKg ?? o.askingPricePerKg, sample: samples.find((x) => x.offerId === o.id) ?? null };
     })),
     buyerMatches: () => wait(newestFirst(matches).filter((m) => (m.sentAt || m.quote || m.deal) && inquiries.find((i) => i.id === m.inquiryId)!.buyerId === self()?.id).map((m): BuyerMatch => ({
       quote: m.quote ?? null, deal: buyerDeal(m), id: m.id, inquiryId: m.inquiryId, quantityKg: m.quantityKg, status: m.status, courier: m.courier, feedback: m.feedback, sentAt: m.sentAt ?? m.createdAt,

@@ -15,8 +15,9 @@ type Use = { side: Side; not?: string | null; save: (personId: string) => Promis
 
 /** Names the supplier of a lot, or the buyer of a demand, that was added without one. Once named it stays. */
 export function NameParty({ side, id, not }: { side: Side; id: string; not?: string | null }) {
-  const { people } = useSession();
+  const { people, offers, inquiries } = useSession();
   const { busy, error, run } = useAction();
+  const contact = (side === 'supplier' ? offers : inquiries).find((x) => x.id === id)?.contactName;
   const parties = people.filter((p) => p.status === 'approved' && (p.role === 'both' || p.role === side) && p.id !== not);
   const [chosen, setChosen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -25,8 +26,8 @@ export function NameParty({ side, id, not }: { side: Side; id: string; not?: str
   return (
     <View style={{ gap: 12 }}>
       <View>
-        <T size={20} weight="bold">{side === 'supplier' ? 'Who is the supplier?' : 'Who is the buyer?'}</T>
-        <T size={16} tone={color.inkSoft}>Not named yet. Add them before you lock the deal.</T>
+        <T size={20} weight="bold">{side === 'supplier' ? "Supplier's company" : "Buyer's company"}</T>
+        <T size={16} tone={color.inkSoft}>{`${contact ? `This came through ${contact}. ` : ''}Add the company and GST number once they tell you. You need it to lock the deal.`}</T>
       </View>
       {adding ? <PartyForm use={{ side, not, save }} /> : parties.length > 0 && (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>

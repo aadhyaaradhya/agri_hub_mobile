@@ -64,15 +64,20 @@ public static class Helpers
     public static BrokerOfferView ForBroker(Store s, Offer o)
     {
         var supplier = s.Users.Find(u => u.Id == o.SupplierId);
-        return new(o.Id, o.SupplierId, supplier?.Company, supplier?.City, o.Grade.View(), o.QuantityKg, s.BookedKg(o), o.AskingPricePerKg, o.NegotiatedPricePerKg, o.Note, o.Open, o.CreatedAt, o.Certificate);
+        return new(o.Id, o.SupplierId, supplier?.Company, supplier?.City, o.Grade.View(), o.QuantityKg, s.BookedKg(o), o.AskingPricePerKg, o.NegotiatedPricePerKg, o.Note, o.Open, o.CreatedAt, o.Certificate, o.ContactName);
     }
+
+    /// <summary>A lot or an inquiry needs a company or, until that is known, the name of whoever it came through.</summary>
+    public static string? ContactError(string? contactName, Guid? partyId, string side) =>
+        contactName?.Length > 100 ? "Keep the lead contact name under 100 characters."
+        : partyId is null && string.IsNullOrWhiteSpace(contactName) ? $"Enter a lead contact name, or choose a {side}." : null;
 
     public static SupplierOfferView ForSupplier(Store s, Offer o) => new(o.Id, o.Grade.View(), o.QuantityKg, s.BookedKg(o), o.AskingPricePerKg, o.Note, o.Open, o.CreatedAt);
 
     public static BrokerInquiryView InquiryForBroker(Store s, Inquiry i)
     {
         var buyer = s.Users.Find(u => u.Id == i.BuyerId);
-        return new(i.Id, i.BuyerId, buyer?.Company, buyer?.City, i.Grade.View(), i.QuantityKg, s.BookedKg(i), i.Note, i.Open, i.CreatedAt, i.BuyerPricePerKg);
+        return new(i.Id, i.BuyerId, buyer?.Company, buyer?.City, i.Grade.View(), i.QuantityKg, s.BookedKg(i), i.Note, i.Open, i.CreatedAt, i.BuyerPricePerKg, i.ContactName);
     }
 
     public static BuyerInquiryView InquiryForBuyer(Store s, Inquiry i) => new(i.Id, i.Grade.View(), i.QuantityKg, s.BookedKg(i), i.Note, i.Open, i.CreatedAt);

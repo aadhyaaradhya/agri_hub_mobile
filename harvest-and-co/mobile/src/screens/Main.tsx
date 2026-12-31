@@ -9,7 +9,7 @@ import { color, gutter } from '../theme';
 import { Button, Press, Segments, T, tick } from '../ui/basics';
 import { GradeBoard } from '../ui/grades';
 import { Icon } from '../ui/icons';
-import { buyerName, Empty, InquiryRow, List, OfferRow, PersonRow, supplierName } from '../ui/rows';
+import { Empty, InquiryRow, List, OfferRow, partyName, PersonRow } from '../ui/rows';
 import { Scale } from '../ui/scale';
 import { Sheet } from '../ui/sheet';
 import { MoneyCard, MoneySheet, SaleRow } from './Deals';
@@ -71,8 +71,8 @@ function sheetTitle(sheet: Open, broker: boolean, offers: Offer[], inquiries: In
     case 'addPerson': return 'Add a party';
     case 'account': return 'Your account';
     case 'admin': return 'Admin panel';
-    case 'offer': return broker ? supplierName((offers.find((o) => o.id === sheet.offer.id) ?? sheet.offer).supplierCompany) : 'Your lot';
-    case 'inquiry': return broker ? buyerName((inquiries.find((i) => i.id === sheet.inquiry.id) ?? sheet.inquiry).buyerCompany) : 'Your inquiry';
+    case 'offer': { const o = offers.find((x) => x.id === sheet.offer.id) ?? sheet.offer; return broker ? partyName(o.supplierCompany, o.contactName) : 'Your lot'; }
+    case 'inquiry': { const i = inquiries.find((x) => x.id === sheet.inquiry.id) ?? sheet.inquiry; return broker ? partyName(i.buyerCompany, i.contactName) : 'Your inquiry'; }
     case 'person': return sheet.person.company;
     case 'money': return 'Your money';
     case 'messages': return 'WhatsApp messages';

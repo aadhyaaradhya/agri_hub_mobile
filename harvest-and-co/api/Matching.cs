@@ -213,7 +213,7 @@ public static class Matching
         return new(m.Id, m.OfferId, m.InquiryId, s.Users.Find(u => u.Id == offer.SupplierId)?.Company, s.Users.Find(u => u.Id == inquiry.BuyerId)?.Company,
             offer.Grade.View(), inquiry.Grade.View(), m.QuantityKg, offer.NegotiatedPricePerKg ?? offer.AskingPricePerKg, Text(m.Status),
             sample is null ? null : SampleForBroker(sample), m.SampleSentAt is not null, m.Courier, m.Feedback,
-            Deals.QuoteOf(m), Deals.DealForBroker(m), offer.SupplierId, inquiry.BuyerId, m.CreatedAt, m.BuyPricePerKg, m.SellPricePerKg);
+            Deals.QuoteOf(m), Deals.DealForBroker(m), offer.SupplierId, inquiry.BuyerId, m.CreatedAt, m.BuyPricePerKg, m.SellPricePerKg, offer.ContactName, inquiry.ContactName);
     }
 
     static BuyerMatchView MatchForBuyer(Store s, Match m) => new(m.Id, m.InquiryId, s.Samples.Find(x => x.Id == m.SampleId)?.Code,

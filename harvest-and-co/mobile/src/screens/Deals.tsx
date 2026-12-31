@@ -154,7 +154,7 @@ export function DealForm({ match, create, offerId, inquiryId, asked, quantityKg,
   const priced = kg > 0 && booking.buyPricePerKg > 0 && booking.sellPricePerKg > 0;
   const termsReady = [buyerTerms, supplierTerms].every((t) => t.kind !== 'days' || (t.days >= 1 && t.days <= 180));
   const margin = kg ? result.earning / kg : 0;
-  const missing = [noSupplier && "the supplier's name", noBuyer && "the buyer's name", !kg && 'quantity', !booking.buyPricePerKg && !broker && 'your buying price', !booking.sellPricePerKg && (broker ? 'deal price' : 'your selling price'), !termsReady && 'days for payment'].filter(Boolean);
+  const missing = [noSupplier && "the supplier's company", noBuyer && "the buyer's company", !kg && 'quantity', !booking.buyPricePerKg && !broker && 'your buying price', !booking.sellPricePerKg && (broker ? 'deal price' : 'your selling price'), !termsReady && 'days for payment'].filter(Boolean);
   const prices = { quantityKg: kg, buyPricePerKg: booking.buyPricePerKg || null, sellPricePerKg: booking.sellPricePerKg || null };
 
   /** Makes the match the first time, and after that only updates it. */
@@ -169,8 +169,8 @@ export function DealForm({ match, create, offerId, inquiryId, asked, quantityKg,
       {agreed ? <View><Fact label="Quantity" value={quantityText(agreed.quantityKg)} /><Fact label="Price the buyer accepted" value={`${rupees(agreed.pricePerKg)} per kg`} /></View>
         : <Field label="Quantity" suffix="tons" keyboardType="decimal-pad" value={tons} onChangeText={(t) => setTons(decimalText(t, 3))} maxLength={9}
             hint={tooMuch ? `Too much. ${quantityText(free)} of the lot is free, and the buyer needs ${quantityText(need)}` : `${quantityText(free)} of the lot is free, the buyer needs ${quantityText(need)}`} hintTone={tooMuch ? color.danger : color.inkSoft} />}
-      {!broker && <Field label="You buy at" prefix="₹" suffix="per kg" keyboardType="decimal-pad" value={buy} onChangeText={(t) => setBuy(decimalText(t, 2))} maxLength={8} hint={`What you pay ${lot?.supplierCompany ?? 'the supplier'}. Their price: ${rupees(asked)}`} />}
-      {!agreed && <Field label={broker ? 'Deal price for both sides' : 'You sell at'} prefix="₹" suffix="per kg" keyboardType="decimal-pad" value={sell} onChangeText={(t) => setSell(decimalText(t, 2))} maxLength={8} hint={broker ? 'The one price both sides agreed.' : `What ${wish?.buyerCompany ?? 'the buyer'} pays you`} />}
+      {!broker && <Field label="You buy at" prefix="₹" suffix="per kg" keyboardType="decimal-pad" value={buy} onChangeText={(t) => setBuy(decimalText(t, 2))} maxLength={8} hint={`What you pay ${lot?.supplierCompany ?? lot?.contactName ?? 'the supplier'}. Their price: ${rupees(asked)}`} />}
+      {!agreed && <Field label={broker ? 'Deal price for both sides' : 'You sell at'} prefix="₹" suffix="per kg" keyboardType="decimal-pad" value={sell} onChangeText={(t) => setSell(decimalText(t, 2))} maxLength={8} hint={broker ? 'The one price both sides agreed.' : `What ${wish?.buyerCompany ?? wish?.contactName ?? 'the buyer'} pays you`} />}
       {broker && (
         <View style={{ flexDirection: 'row', gap: 10 }}>
           {!agreed && <Field label="From buyer" prefix="₹" suffix="/kg" keyboardType="decimal-pad" value={fromBuyer} onChangeText={(t) => setFromBuyer(decimalText(t, 2))} maxLength={6} style={{ flex: 1 }} />}
