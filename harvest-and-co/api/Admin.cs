@@ -95,7 +95,7 @@ public static class Admin
         ["PUT matches/{id:guid}/prices"] = "Changed prices while bargaining",
         ["PUT people/{id:guid}/role"] = "Changed supplier or buyer",
         ["PUT offers/{id:guid}/certificate"] = "Saved a lab certificate", ["DELETE offers/{id:guid}/certificate"] = "Removed a lab certificate", ["PUT letterhead"] = "Changed the certificate heading",
-        ["POST offers"] = "Added supply", ["PUT offers/{id:guid}/negotiated-price"] = "Changed the negotiated price", ["POST offers/{id:guid}/close"] = "Closed a lot",
+        ["POST offers"] = "Added supply", ["PUT offers/{id:guid}/supplier"] = "Named the supplier", ["PUT inquiries/{id:guid}/buyer"] = "Named the buyer", ["PUT offers/{id:guid}/negotiated-price"] = "Changed the negotiated price", ["POST offers/{id:guid}/close"] = "Closed a lot",
         ["POST inquiries"] = "Added demand", ["POST inquiries/{id:guid}/close"] = "Closed an inquiry",
         ["POST matches"] = "Matched a lot", ["POST matches/{id:guid}/cancel"] = "Cancelled a match", ["POST matches/{id:guid}/quote"] = "Sent a quote",
         ["POST matches/{id:guid}/book"] = "Booked a deal", ["POST matches/{id:guid}/dispatch"] = "Marked dispatched", ["POST matches/{id:guid}/delivered"] = "Marked delivered",
@@ -109,13 +109,14 @@ public static class Admin
     {
         var parts = new List<string>();
         string Company(Guid? userId) => s.Users.Find(u => u.Id == userId) is { } u ? u.Is(Role.Partner) ? u.Name : u.Company : "";
+        string Side(Guid? partyId) => partyId is null ? "not named" : Company(partyId);
         if (s.Matches.Find(m => m.Id == id) is { } match)
         {
-            parts.Add($"{Company(s.Offers.Find(o => o.Id == match.OfferId)?.SupplierId)} to {Company(s.Inquiries.Find(i => i.Id == match.InquiryId)?.BuyerId)}, {match.QuantityKg} kg");
+            parts.Add($"{Side(s.Offers.Find(o => o.Id == match.OfferId)?.SupplierId)} to {Side(s.Inquiries.Find(i => i.Id == match.InquiryId)?.BuyerId)}, {match.QuantityKg} kg");
             if (match.Deal?.Payments.Find(p => p.Id.ToString() == paymentId) is { } old) parts.Add($"{Text(old.Side)} ₹{old.Amount:0.##} of {old.PaidOn:yyyy-MM-dd}");
         }
-        if (s.Offers.Find(o => o.Id == id) is { } offer) parts.Add($"{Company(offer.SupplierId)}, {offer.QuantityKg} kg");
-        if (s.Inquiries.Find(i => i.Id == id) is { } inquiry) parts.Add($"{Company(inquiry.BuyerId)}, {inquiry.QuantityKg} kg");
+        if (s.Offers.Find(o => o.Id == id) is { } offer) parts.Add($"{Side(offer.SupplierId)}, {offer.QuantityKg} kg");
+        if (s.Inquiries.Find(i => i.Id == id) is { } inquiry) parts.Add($"{Side(inquiry.BuyerId)}, {inquiry.QuantityKg} kg");
         if (id is not null && Company(id) is { Length: > 0 } company) parts.Add(company);
         foreach (var body in arguments) parts.Add(body switch
         {
@@ -125,6 +126,7 @@ public static class Admin
             DecisionRequest b => b.Approve ? "approved" : "rejected",
             OfferRequest b => $"{Company(b.SupplierId)} {b.QuantityKg} kg at ₹{b.AskingPricePerKg:0.##}".Trim(),
             InquiryRequest b => $"{Company(b.BuyerId)} {b.QuantityKg} kg".Trim(),
+            NamePartyRequest b => Company(b.PartyId),
             NegotiatedPriceRequest b => $"from {Price(s.Offers.Find(o => o.Id == id)?.NegotiatedPricePerKg)} to {Price(b.PricePerKg)}",
             QuoteRequest b => $"₹{b.PricePerKg:0.##} per kg",
             BookRequest b => $"{b.Mode}, buy ₹{b.BuyPricePerKg:0.##}, sell ₹{b.SellPricePerKg:0.##}",

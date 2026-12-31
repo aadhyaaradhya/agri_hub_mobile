@@ -63,16 +63,16 @@ public static class Helpers
 
     public static BrokerOfferView ForBroker(Store s, Offer o)
     {
-        var supplier = s.Users.First(u => u.Id == o.SupplierId);
-        return new(o.Id, o.SupplierId, supplier.Company, supplier.City, o.Grade.View(), o.QuantityKg, s.BookedKg(o), o.AskingPricePerKg, o.NegotiatedPricePerKg, o.Note, o.Open, o.CreatedAt, o.Certificate);
+        var supplier = s.Users.Find(u => u.Id == o.SupplierId);
+        return new(o.Id, o.SupplierId, supplier?.Company, supplier?.City, o.Grade.View(), o.QuantityKg, s.BookedKg(o), o.AskingPricePerKg, o.NegotiatedPricePerKg, o.Note, o.Open, o.CreatedAt, o.Certificate);
     }
 
     public static SupplierOfferView ForSupplier(Store s, Offer o) => new(o.Id, o.Grade.View(), o.QuantityKg, s.BookedKg(o), o.AskingPricePerKg, o.Note, o.Open, o.CreatedAt);
 
     public static BrokerInquiryView InquiryForBroker(Store s, Inquiry i)
     {
-        var buyer = s.Users.First(u => u.Id == i.BuyerId);
-        return new(i.Id, i.BuyerId, buyer.Company, buyer.City, i.Grade.View(), i.QuantityKg, s.BookedKg(i), i.Note, i.Open, i.CreatedAt, i.BuyerPricePerKg);
+        var buyer = s.Users.Find(u => u.Id == i.BuyerId);
+        return new(i.Id, i.BuyerId, buyer?.Company, buyer?.City, i.Grade.View(), i.QuantityKg, s.BookedKg(i), i.Note, i.Open, i.CreatedAt, i.BuyerPricePerKg);
     }
 
     public static BuyerInquiryView InquiryForBuyer(Store s, Inquiry i) => new(i.Id, i.Grade.View(), i.QuantityKg, s.BookedKg(i), i.Note, i.Open, i.CreatedAt);

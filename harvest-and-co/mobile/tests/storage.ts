@@ -107,6 +107,31 @@ check('a payment that was removed is still on record', JSON.stringify(move('matc
 check('what the app works out by itself is not', !past().some((c) => /bookedKg|Company|City/.test(c.field)));
 check('a book from before the history still opens, and starts one', (() => { const x = JSON.parse(backupText()); delete x.book.history; for (const i of x.book.inquiries) delete i.buyerPricePerKg; return readBackup(JSON.stringify(x)).demands === 1; })());
 
+// ---------- Supply and demand without a party ----------
+{
+  await api.addOffer({ grade: husk, quantityKg: 2000, askingPricePerKg: 90, note: 'from a broker' }); await api.addInquiry({ grade: husk, quantityKg: 2000, note: '' });
+  const lot = (await api.offers()).find((o) => o.supplierId === null)!, want = (await api.inquiries()).find((i) => i.buyerId === null)!;
+  check('both are kept without a party', !!lot && !!want && lot.supplierCompany === null && want.buyerCompany === null);
+  check('two unnamed sides are not taken for one company', (await api.candidates(want.id)).some((c) => c.offer.id === lot.id));
+  await api.addMatch({ offerId: lot.id, inquiryId: want.id, quantityKg: 2000, acceptLowerGrade: false, buyPricePerKg: 90, sellPricePerKg: 95 });
+  const open = (await api.brokerMatches()).find((x) => x.offerId === lot.id)!, now = { ...deal, quantityKg: 2000 };
+  const text = backupText();
+  check('a backup with unnamed entries opens', readBackup(text).lots === 2);
+  const change = (f: (b: any) => void) => { const x = JSON.parse(text); f(x.book); return JSON.stringify(x); };
+  check('a lot whose supplier is gone is still refused', !!(await throws(() => readBackup(change((x) => { x.offers.find((o: any) => o.id === lot.id).supplierId = '9999'; })))));
+  check('and so is a name without a party', !!(await throws(() => readBackup(change((x) => { x.offers.find((o: any) => o.id === lot.id).supplierCompany = 'X'; })))));
+  check('and a booked deal without one', !!(await throws(() => readBackup(change((x) => { Object.assign(x.offers.find((o: any) => o.id !== lot.id), { supplierId: null, supplierCompany: null, supplierCity: null }); })))));
+  check('locking needs the supplier', /Add the supplier/.test((await throws(() => api.book(open.id, now))) ?? ''));
+  check('a buyer who only buys can\'t be the supplier', !!(await throws(() => api.setSupplier(lot.id, b.id))));
+  await api.setSupplier(lot.id, s.id);
+  check('and the buyer', /Add the buyer/.test((await throws(() => api.book(open.id, now))) ?? ''));
+  check('two taps name the buyer once', (await Promise.allSettled([api.setBuyer(want.id, b.id), api.setBuyer(want.id, b.id)])).filter((t) => t.status === 'fulfilled').length === 1);
+  check('once named it stays', !!(await throws(() => api.setSupplier(lot.id, s.id))));
+  await api.book(open.id, now);
+  check('then it locks, with both names', (await api.brokerMatches()).some((x) => x.id === open.id && x.status === 'booked' && x.supplierCompany === 'C1' && x.buyerCompany === 'C2'));
+  check('naming is in the history', move('supply', 'supplierId').length === 1 && move('demand', 'buyerId').length === 1);
+}
+
 // ---------- Going back and forth ----------
 const before = JSON.stringify((JSON.parse(backupText()) as { book: unknown }).book);
 await openSample();
@@ -121,7 +146,7 @@ check('its owner is named on the first screen', (await ownBook())?.company === '
 // ---------- Backups ----------
 const good = backupText();
 const back = readBackup(good);
-check('a backup says what is in it', back.people === 2 && back.deals === 1 && back.company === 'P & Co');
+check('a backup says what is in it', back.people === 2 && back.deals === 2 && back.company === 'P & Co');
 disk.clear(); kept.clear();
 await restoreBackup(readBackup(good));
 check('restoring on an empty phone brings everything back', JSON.stringify((JSON.parse(backupText()) as { book: unknown }).book) === before);

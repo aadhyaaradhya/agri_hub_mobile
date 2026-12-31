@@ -28,17 +28,20 @@ public static class Notify
     }
 
     // ---------- Supply and demand ----------
+    // While a supplier or buyer isn't named, there is nobody to tell.
 
     public static void SupplyAdded(Store s, Offer offer, bool byBroker)
     {
-        var (broker, supplier) = (Of(s, offer.BrokerId), Of(s, offer.SupplierId));
+        if (offer.SupplierId is not { } id) return;
+        var (broker, supplier) = (Of(s, offer.BrokerId), Of(s, id));
         if (byBroker) Send(s, broker, supplier, "supply_noted", l => [supplier.Name, Name(offer.Grade, l), Quantity(offer.QuantityKg, l)]);
         else Send(s, broker, broker, "new_supply", l => [supplier.Company, Name(offer.Grade, l), Quantity(offer.QuantityKg, l)]);
     }
 
     public static void DemandAdded(Store s, Inquiry inquiry, bool byBroker)
     {
-        var (broker, buyer) = (Of(s, inquiry.BrokerId), Of(s, inquiry.BuyerId));
+        if (inquiry.BuyerId is not { } id) return;
+        var (broker, buyer) = (Of(s, inquiry.BrokerId), Of(s, id));
         if (byBroker) Send(s, broker, buyer, "demand_noted", l => [buyer.Name, Name(inquiry.Grade, l), Quantity(inquiry.QuantityKg, l)]);
         else Send(s, broker, broker, "new_demand", l => [buyer.Company, Name(inquiry.Grade, l), Quantity(inquiry.QuantityKg, l)]);
     }
@@ -48,7 +51,8 @@ public static class Notify
     public static void SampleNeeded(Store s, Sample sample)
     {
         var offer = s.Offers.First(o => o.Id == sample.OfferId);
-        var (broker, supplier) = (Of(s, offer.BrokerId), Of(s, offer.SupplierId));
+        if (offer.SupplierId is not { } id) return;
+        var (broker, supplier) = (Of(s, offer.BrokerId), Of(s, id));
         Send(s, broker, supplier, "sample_needed", l => [supplier.Name, Name(offer.Grade, l), Quantity(offer.QuantityKg, l), broker.Name], sample: sample);
     }
 
@@ -56,7 +60,7 @@ public static class Notify
     {
         var offer = s.Offers.First(o => o.Id == sample.OfferId);
         var broker = Of(s, offer.BrokerId);
-        Send(s, broker, broker, "sample_coming", l => [Of(s, offer.SupplierId).Company, Name(offer.Grade, l)]);
+        Send(s, broker, broker, "sample_coming", l => [Of(s, offer.SupplierId!.Value).Company, Name(offer.Grade, l)]);
     }
 
     public static void SampleSent(Store s, Match m, string code) =>
@@ -138,7 +142,7 @@ public static class Notify
             }
             if (Deals.Left(m, deal, Side.Supplier) is > 0 and var toPay && Deals.DueOn(deal, Side.Supplier) is { } payOn && IsDay(today, payOn, dayBefore: false))
             {
-                var supplier = Of(s, s.Offers.First(o => o.Id == m.OfferId).SupplierId);
+                var supplier = Of(s, Matching.SupplierOf(s, m)!.Value);
                 ToBroker(s, m, "pay_supplier", (_, goods, _, _) => [supplier.Company, Rupees(toPay), Day(payOn), goods]);
             }
         }
@@ -166,11 +170,11 @@ public static class Notify
 
     static User Of(Store s, Guid id) => s.Users.First(u => u.Id == id);
 
-    static void ToBuyer(Store s, Match m, string template, Values values) => About(s, m, Of(s, Matching.BuyerOf(s, m)), null, template, values);
-    static void ToSupplier(Store s, Match m, string template, Values values) => About(s, m, Of(s, s.Offers.First(o => o.Id == m.OfferId).SupplierId), null, template, values);
+    static void ToBuyer(Store s, Match m, string template, Values values) { if (Matching.BuyerOf(s, m) is { } id) About(s, m, Of(s, id), null, template, values); }
+    static void ToSupplier(Store s, Match m, string template, Values values) { if (Matching.SupplierOf(s, m) is { } id) About(s, m, Of(s, id), null, template, values); }
 
     /// <summary>Values are given the buyer, since that is who the broker is being told about.</summary>
-    static void ToBroker(Store s, Match m, string template, Values values) => About(s, m, Of(s, m.BrokerId), Of(s, Matching.BuyerOf(s, m)), template, values);
+    static void ToBroker(Store s, Match m, string template, Values values) => About(s, m, Of(s, m.BrokerId), Of(s, Matching.BuyerOf(s, m)!.Value), template, values);
 
     static void About(Store s, Match m, User to, User? about, string template, Values values)
     {

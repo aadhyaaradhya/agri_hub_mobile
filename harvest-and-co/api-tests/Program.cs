@@ -603,6 +603,57 @@ try
         Check("and can't be locked twice", !(await middle.Post($"/matches/{IdOf(talk)}/book", new { mode = "trader", quantityKg = 100, buyPricePerKg = 1, sellPricePerKg = 2, gstPercent = 5, buyerTerms = term, supplierTerms = term })).Ok);
     }
 
+    Section("Supply and demand without a party");
+    var agent = await Login("9000000501"); await Register(agent, "broker", ""); await ApproveAll(owner);
+    {
+        async Task<string> AddOne(string role, string number) => Id(await agent.Post("/people", new { role, phone = number, name = "Raj", company = "Agent firm " + number[^3..], city = "Unjha", gstin = NextGstin(), whatsApp = true, language = "en", dailyRate = false }));
+        var (seller, taker, twoSided) = (await AddOne("supplier", "9000000502"), await AddOne("buyer", "9000000503"), await AddOne("both", "9000000504"));
+        var goods = await agent.Post("/offers", new { grade = Husk98, quantityKg = 1000, askingPricePerKg = 507.5 });
+        var wish = await agent.Post("/inquiries", new { grade = Husk98, quantityKg = 1000, buyerPricePerKg = 541.5 });
+        Check("a broker adds both without naming anyone", goods.Ok && wish.Ok && goods.Json.GetProperty("supplierCompany").ValueKind == JsonValueKind.Null && goods.Json.GetProperty("supplierId").ValueKind == JsonValueKind.Null && wish.Json.GetProperty("buyerCompany").ValueKind == JsonValueKind.Null);
+        Check("a party that isn't theirs is still refused", !(await agent.Post("/offers", new { supplierId = Guid.NewGuid(), grade = Husk98, quantityKg = 1, askingPricePerKg = 1 })).Ok && !(await agent.Post("/inquiries", new { buyerId = seller, grade = Husk98, quantityKg = 1 })).Ok);
+        Check("the price stays compulsory for supply", !(await agent.Post("/offers", new { grade = Husk98, quantityKg = 1000 })).Ok);
+        Check("both count in the market", (await agent.Get("/market")).Json.GetProperty("supplyKg").GetInt32() == 1000);
+        Check("two unnamed sides are not taken for one company", (await agent.Get($"/offers/{Id(goods)}/buyers")).Json.GetArrayLength() == 1);
+        var talk = await agent.Post("/matches", new { offerId = Id(goods), inquiryId = Id(wish), quantityKg = 1000, acceptLowerGrade = false, buyPricePerKg = 507.5, sellPricePerKg = 540.5 });
+        Check("they can be matched and bargained over", talk.Ok && talk.Json.GetProperty("supplierCompany").ValueKind == JsonValueKind.Null && (await agent.Put($"/matches/{Id(talk)}/prices", new { quantityKg = 1000, buyPricePerKg = 506.5, sellPricePerKg = 540.5 })).Ok);
+        Check("a sample can be asked for, with nobody to tell", (await agent.Post($"/offers/{Id(goods)}/sample", new { })).Ok);
+        Check("lists open", (await agent.Get("/offers")).Ok && (await agent.Get("/inquiries")).Ok && (await agent.Get("/matches")).Ok && (await agent.Get("/samples")).Ok && (await agent.Get("/money")).Ok && (await owner.Get("/admin")).Ok);
+        Check("no quote without a buyer", (await agent.Post($"/matches/{Id(talk)}/quote", new { pricePerKg = 540.5, brokeragePerKg = 0, validHours = 24 })).Body.Contains("Add the buyer"));
+        var refused = await agent.Post($"/matches/{Id(talk)}/book", Booking(1000, buy: 506.5, sell: 540.5));
+        Check("no deal without a supplier", !refused.Ok && refused.Body.Contains("Add the supplier"));
+        object Named(string? who) => new { partyId = who };
+        string LotAt() => $"/offers/{Id(goods)}/supplier";
+        string NeedAt() => $"/inquiries/{Id(wish)}/buyer";
+        Check("naming needs someone", !(await agent.Put(LotAt(), Named(null))).Ok && !(await agent.Put(LotAt(), Named(Guid.NewGuid().ToString()))).Ok);
+        Check("with the right role", !(await agent.Put(LotAt(), Named(taker))).Ok && !(await agent.Put(NeedAt(), Named(seller))).Ok);
+        var (sellerApp, takerApp) = (await Login("9000000502"), await Login("9000000503"));
+        Check("only their own broker can do it", (await owner.Put(LotAt(), Named(seller))).Status == HttpStatusCode.NotFound && (await sellerApp.Put(LotAt(), Named(seller))).Status == HttpStatusCode.Forbidden && (await takerApp.Put(NeedAt(), Named(taker))).Status == HttpStatusCode.Forbidden && (await anyone.Put(LotAt(), Named(seller))).Status == HttpStatusCode.Unauthorized);
+        Check("nobody sees it before that", (await sellerApp.Get("/offers")).Body == "[]" && (await takerApp.Get("/inquiries")).Body == "[]");
+        Check("the supplier is named", (await agent.Put(LotAt(), Named(seller))).Json.GetProperty("supplierCompany").GetString() == "Agent firm 502");
+        Check("and told, as for any lot", (await meta.Next("9000000502", "supply_noted")).Values.Length > 0);
+        Check("once named it stays", (await agent.Put(LotAt(), Named(twoSided))).Status == HttpStatusCode.Conflict);
+        Check("no deal without a buyer", (await agent.Post($"/matches/{Id(talk)}/book", Booking(1000, buy: 506.5, sell: 540.5))).Body.Contains("Add the buyer"));
+        Check("the buyer is named", (await agent.Put(NeedAt(), Named(taker))).Ok && (await meta.Next("9000000503", "demand_noted")).Values.Length > 0);
+        var (sellerSees, takerSees) = ("", "");
+        foreach (var path in new[] { "/me", "/offers", "/inquiries", "/matches", "/samples", "/my-sales", "/market" }) { sellerSees += (await sellerApp.Get(path)).Body; takerSees += (await takerApp.Get(path)).Body; }
+        Check("each now sees only their own side", sellerSees.Contains("507.5") && !Plain(sellerSees).Contains("506.5") && !Plain(sellerSees).Contains("54") && !sellerSees.Contains("503") && !takerSees.Contains("firm 502") && new[] { "507.5", "506.5", "540.5", "541.5" }.All(x => !Plain(takerSees).Contains(x)));
+        var locked = await agent.Post($"/matches/{Id(talk)}/book", Booking(1000, buy: 506.5, sell: 540.5));
+        Check("then the deal is locked", locked.Ok && locked.Json.GetProperty("supplierCompany").GetString() == "Agent firm 502" && locked.Json.GetProperty("buyerCompany").GetString() == "Agent firm 503");
+        var past = database is null ? JsonSerializer.Deserialize<Data>(File.ReadAllText(Path.Combine(folder, "store.json")), Store.Json)! : ReadDatabase();
+        Check("naming is kept in the history", past.Changes.Exists(c => c.RecordId.ToString() == Id(goods) && c.Field == "SupplierId") && past.Changes.Exists(c => c.RecordId.ToString() == Id(wish) && c.Field == "BuyerId"));
+        // One company on both sides, named later.
+        var hers = await agent.Post("/offers", new { supplierId = twoSided, grade = Husk98, quantityKg = 500, askingPricePerKg = 500 });
+        var open = await agent.Post("/inquiries", new { grade = Husk98, quantityKg = 500 });
+        await agent.Post("/matches", new { offerId = Id(hers), inquiryId = Id(open), quantityKg = 500, acceptLowerGrade = false });
+        Check("a company can't become its own buyer", !(await agent.Put($"/inquiries/{Id(open)}/buyer", Named(twoSided))).Ok && (await agent.Put($"/inquiries/{Id(open)}/buyer", Named(taker))).Ok);
+        var shut = await agent.Post("/offers", new { grade = Husk98, quantityKg = 10, askingPricePerKg = 500 });
+        await agent.Post($"/offers/{Id(shut)}/close", new { });
+        Check("a closed lot can't be named", (await agent.Put($"/offers/{Id(shut)}/supplier", Named(seller))).Status == HttpStatusCode.NotFound);
+        await sellerApp.Post("/offers", new { grade = Husk98, quantityKg = 77, askingPricePerKg = 500 });
+        Check("a supplier's own lot is always theirs", (await agent.Get("/offers")).Json.EnumerateArray().Any(o => o.GetProperty("quantityKg").GetInt32() == 77 && o.GetProperty("supplierId").GetString() == seller));
+    }
+
     Section("Deleting an account");
     Check("not while a deal is unfinished", !(await foods.Delete("/me")).Ok && (await foods.Get("/me")).Body.Contains("approved"));
     Check("not while others depend on it", !(await owner.Delete("/me")).Ok && !(await dealer.Delete("/me")).Ok);
@@ -613,12 +664,14 @@ try
     Section("Restart");
     var offersBefore = (await dealer.Get("/offers")).Body;
     var (dealsBefore, ratesBefore, peopleBefore) = ((await dealer.Get("/matches")).Body, (await farmer.Get("/rates")).Body, (await owner.Get("/people")).Body);
+    var unnamedBefore = (await agent.Get("/offers")).Body;
     server.Kill();
     server.WaitForExit();
     server = StartServer();
     await Ready();
     Check("the certificate survives a restart", offersBefore.Contains("SecretMaker") && System.Text.Json.Nodes.JsonNode.DeepEquals(System.Text.Json.Nodes.JsonNode.Parse((await dealer.Get("/offers")).Body), System.Text.Json.Nodes.JsonNode.Parse(offersBefore)) && (await dealer.Get("/me")).Body.Contains("Dealer & Co"));
     Check("everyone is still logged in and every record is the same", (await dealer.Get("/matches")).Body == dealsBefore && (await farmer.Get("/rates")).Body == ratesBefore && (await owner.Get("/people")).Body == peopleBefore);
+    Check("lots without a supplier too", unnamedBefore.Contains("\"supplierId\":null") && (await agent.Get("/offers")).Body == unnamedBefore);
     await buyer.Post("/auth/signout", new { });
     Check("signing out ends the session", (await buyer.Get("/me")).Status == HttpStatusCode.Unauthorized);
 

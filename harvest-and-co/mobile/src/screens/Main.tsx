@@ -9,7 +9,7 @@ import { color, gutter } from '../theme';
 import { Button, Press, Segments, T, tick } from '../ui/basics';
 import { GradeBoard } from '../ui/grades';
 import { Icon } from '../ui/icons';
-import { Empty, InquiryRow, List, OfferRow, PersonRow } from '../ui/rows';
+import { buyerName, Empty, InquiryRow, List, OfferRow, PersonRow, supplierName } from '../ui/rows';
 import { Scale } from '../ui/scale';
 import { Sheet } from '../ui/sheet';
 import { MoneyCard, MoneySheet, SaleRow } from './Deals';
@@ -18,7 +18,8 @@ import { RateDeskSheet, RatesSheet, RateTeaser } from './Rates';
 import { MessagesSheet } from './WhatsApp';
 import { AdminSheet } from './Admin';
 import { BackupPanel } from '../ui/backup';
-import { Account, AddPerson, AddStock, InquirySheet, OfferSheet, PersonSheet } from './sheets';
+import { PartyForm } from './Party';
+import { Account, AddStock, InquirySheet, OfferSheet, PersonSheet } from './sheets';
 
 type Tab = 'home' | 'supply' | 'demand' | 'matches' | 'people';
 type Open =
@@ -35,7 +36,7 @@ const tabs: { tab: Tab; label: string }[] = [
 ];
 
 export function Main() {
-  const { me, people, matches } = useSession();
+  const { me, people, matches, offers, inquiries } = useSession();
   const [tab, setTab] = useState<Tab>('home');
   const [sheet, setSheet] = useState<Open | null>(null);
   const [visit, setVisit] = useState(0);
@@ -56,22 +57,22 @@ export function Main() {
             : tab === 'people' ? <People open={open} /> : tab === 'matches' ? <Matches open={open} go={setTab} /> : <Stock key={tab} kind={tab} open={open} />}
       </View>
       {broker && <TabBar tab={tab} onChange={setTab} waiting={{ people: people.filter((p) => p.status === 'pending').length, matches: matches.filter((m) => nextStep(m).mine).length }} />}
-      <Sheet open={!!sheet} onClose={close} title={sheet ? sheetTitle(sheet, broker) : ''}>
+      <Sheet open={!!sheet} onClose={close} title={sheet ? sheetTitle(sheet, broker, offers, inquiries) : ''}>
         {sheet && <SheetBody key={visit} sheet={sheet} close={close} toMatches={() => setTab('matches')} open={open} />}
       </Sheet>
     </View>
   );
 }
 
-function sheetTitle(sheet: Open, broker: boolean) {
+function sheetTitle(sheet: Open, broker: boolean, offers: Offer[], inquiries: Inquiry[]) {
   switch (sheet.kind) {
     case 'supply': return 'Add supply';
     case 'demand': return broker ? 'Add demand' : 'Add inquiry';
     case 'addPerson': return 'Add a party';
     case 'account': return 'Your account';
     case 'admin': return 'Admin panel';
-    case 'offer': return sheet.offer.supplierCompany ?? 'Your lot';
-    case 'inquiry': return sheet.inquiry.buyerCompany ?? 'Your inquiry';
+    case 'offer': return broker ? supplierName((offers.find((o) => o.id === sheet.offer.id) ?? sheet.offer).supplierCompany) : 'Your lot';
+    case 'inquiry': return broker ? buyerName((inquiries.find((i) => i.id === sheet.inquiry.id) ?? sheet.inquiry).buyerCompany) : 'Your inquiry';
     case 'person': return sheet.person.company;
     case 'money': return 'Your money';
     case 'messages': return 'WhatsApp messages';
@@ -86,7 +87,7 @@ function sheetTitle(sheet: Open, broker: boolean) {
 function SheetBody({ sheet, close, toMatches, open }: { sheet: Open; close: () => void; toMatches: () => void; open: (o: Open) => void }) {
   switch (sheet.kind) {
     case 'supply': case 'demand': return <AddStock kind={sheet.kind} close={close} />;
-    case 'addPerson': return <AddPerson close={close} />;
+    case 'addPerson': return <PartyForm close={close} />;
     case 'account': return <Account close={close} openAdmin={() => open({ kind: 'admin' })} />;
     case 'admin': return <AdminSheet />;
     case 'offer': return <OfferSheet offer={sheet.offer} close={close} toMatches={toMatches} />;

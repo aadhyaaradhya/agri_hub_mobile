@@ -5,6 +5,12 @@ import { color } from '../theme';
 import { Press, T } from './basics';
 import { Sack } from './icons';
 
+/** For a lot or demand that a broker added before knowing whose it is. */
+export const supplierName = (company?: string | null) => company ?? 'Supplier not named yet';
+export const buyerName = (company?: string | null) => company ?? 'Buyer not named yet';
+/** The details tell unnamed entries apart. */
+const about = (grade: string, company: string | null | undefined, note?: string | null) => (company || !note ? grade : `${grade}, ${note}`);
+
 /** Quantity leads every row: it is the thing everyone scans for. */
 function StockRow({ kg, open, supply, title, detail, price, priceNote, onPress }: {
   kg: number; open: boolean; supply: boolean; title: string; detail: string; price?: string; priceNote?: string; onPress: () => void;
@@ -32,20 +38,23 @@ function StockRow({ kg, open, supply, title, detail, price, priceNote, onPress }
 
 export function OfferRow({ offer, onPress }: { offer: Offer; onPress: () => void }) {
   const negotiated = offer.negotiatedPricePerKg;
+  // A supplier's own list doesn't say whose lots they are.
+  const broker = offer.supplierId !== undefined;
   return (
     <StockRow supply kg={offer.quantityKg - offer.bookedKg} open={offer.open} onPress={onPress}
-      title={offer.supplierCompany ?? gradeText(offer.grade)}
-      detail={offer.supplierCompany ? gradeText(offer.grade) : `Added ${ago(offer.createdAt)}`}
+      title={broker ? supplierName(offer.supplierCompany) : gradeText(offer.grade)}
+      detail={broker ? about(gradeText(offer.grade), offer.supplierCompany, offer.note) : `Added ${ago(offer.createdAt)}`}
       price={rupees(negotiated ?? offer.askingPricePerKg)}
-      priceNote={negotiated ? 'negotiated' : offer.supplierCompany ? 'asking' : 'your price'} />
+      priceNote={negotiated ? 'negotiated' : broker ? 'asking' : 'your price'} />
   );
 }
 
 export function InquiryRow({ inquiry, onPress }: { inquiry: Inquiry; onPress: () => void }) {
+  const broker = inquiry.buyerId !== undefined;
   return (
     <StockRow supply={false} kg={inquiry.quantityKg - inquiry.bookedKg} open={inquiry.open} onPress={onPress}
-      title={inquiry.buyerCompany ?? gradeText(inquiry.grade, true)}
-      detail={inquiry.buyerCompany ? gradeText(inquiry.grade, true) : `Asked ${ago(inquiry.createdAt)}`} />
+      title={broker ? buyerName(inquiry.buyerCompany) : gradeText(inquiry.grade, true)}
+      detail={broker ? about(gradeText(inquiry.grade, true), inquiry.buyerCompany, inquiry.note) : `Asked ${ago(inquiry.createdAt)}`} />
   );
 }
 

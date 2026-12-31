@@ -11,6 +11,8 @@ public record PartyRoleRequest(string? Role);
 public record GradeRequest(string? Product, decimal? Purity, int? Mesh);
 public record OfferRequest(Guid? SupplierId, GradeRequest? Grade, long QuantityKg, decimal AskingPricePerKg, string? Note);
 public record InquiryRequest(Guid? BuyerId, GradeRequest? Grade, long QuantityKg, string? Note, decimal? BuyerPricePerKg);
+/// <summary>Whose lot or inquiry it is, once that is known.</summary>
+public record NamePartyRequest(Guid? PartyId);
 public record NegotiatedPriceRequest(decimal? PricePerKg);
 public record CourierRequest(string? Courier);
 public record MatchRequest(Guid OfferId, Guid InquiryId, long QuantityKg, bool AcceptLowerGrade, decimal? BuyPricePerKg, decimal? SellPricePerKg);
@@ -55,13 +57,15 @@ public record PartyView(Guid Id, string Role, string Status, string Name, string
 
 public record GradeView(string Product, decimal? Purity, int? Mesh);
 
-public record BrokerOfferView(Guid Id, Guid SupplierId, string SupplierCompany, string SupplierCity, GradeView Grade, long QuantityKg, long BookedKg,
+/// <summary>The supplier is null while nobody has said who it is.</summary>
+public record BrokerOfferView(Guid Id, Guid? SupplierId, string? SupplierCompany, string? SupplierCity, GradeView Grade, long QuantityKg, long BookedKg,
     decimal AskingPricePerKg, decimal? NegotiatedPricePerKg, string? Note, bool Open, DateTimeOffset CreatedAt, Certificate? Certificate);
 
 public record SupplierOfferView(Guid Id, GradeView Grade, long QuantityKg, long BookedKg, decimal AskingPricePerKg, string? Note, bool Open,
     DateTimeOffset CreatedAt);
 
-public record BrokerInquiryView(Guid Id, Guid BuyerId, string BuyerCompany, string BuyerCity, GradeView Grade, long QuantityKg, long BookedKg,
+/// <summary>The buyer is null while nobody has said who it is.</summary>
+public record BrokerInquiryView(Guid Id, Guid? BuyerId, string? BuyerCompany, string? BuyerCity, GradeView Grade, long QuantityKg, long BookedKg,
     string? Note, bool Open, DateTimeOffset CreatedAt, decimal? BuyerPricePerKg);
 
 /// <summary>For the broker only. A price that was corrected or bargained, on a lot, an inquiry or a match.</summary>
@@ -83,9 +87,9 @@ public record BrokerSampleView(Guid Id, Guid OfferId, string Code, string Status
 /// <summary>No code and no mention of any buyer.</summary>
 public record SupplierSampleView(Guid Id, Guid OfferId, GradeView Grade, long LotKg, string Status, DateTimeOffset RequestedAt);
 
-public record BrokerMatchView(Guid Id, Guid OfferId, Guid InquiryId, string SupplierCompany, string BuyerCompany, GradeView Grade,
+public record BrokerMatchView(Guid Id, Guid OfferId, Guid InquiryId, string? SupplierCompany, string? BuyerCompany, GradeView Grade,
     GradeView WantedGrade, long QuantityKg, decimal PricePerKg, string Status, BrokerSampleView? Sample, bool SampleSent, string? Courier,
-    string? Feedback, QuoteView? Quote, BrokerDealView? Deal, Guid SupplierId, Guid BuyerId, DateTimeOffset CreatedAt,
+    string? Feedback, QuoteView? Quote, BrokerDealView? Deal, Guid? SupplierId, Guid? BuyerId, DateTimeOffset CreatedAt,
     decimal? BuyPricePerKg, decimal? SellPricePerKg);
 
 /// <summary>What a buyer sees of a match, from the moment a sample is on its way: no supplier, no city, no lot id.

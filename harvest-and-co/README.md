@@ -66,7 +66,7 @@ The tables are created on first start. Each row is JSON that SQL can query:
 
 ## Tests
 
-`cd api-tests`, then `dotnet run`. To run them on PostgreSQL, set `TEST_DATABASE` to an empty test database. In `mobile`, `npm run typecheck`.
+`cd api-tests`, then `dotnet run`. To run them on PostgreSQL, set `TEST_DATABASE` to an empty test database. In `mobile`, `npm run typecheck`. The phone app's own tests are in `mobile/tests`; `.github/workflows/app-tests.yml` shows how to run them.
 
 ## Who sees what
 
@@ -90,6 +90,15 @@ Another broker's data is never returned. The super admin approves brokers but do
 - Buyers know a sample by its code. The supplier is never shown the code, because a code both sides know would let them find each other.
 
 The rules are in `api/Grade.cs` and `api/Matching.cs`.
+
+## Supply or demand without a party
+
+Other brokers and traders often say who the supplier or buyer is only when a deal is made. So a broker can add a lot or a demand with no supplier or buyer, match it, and bargain over it.
+
+- The party is added from the lot, the demand or the match: one that is there already, or a new one with every detail.
+- A quote needs the buyer. Locking a deal needs both. The server refuses either without them.
+- Once named, a party stays on that lot or demand. Before that, no supplier or buyer sees it and no message is sent.
+- Suppliers and buyers who add their own entries are always named on them.
 
 ## Trader and broker deals
 

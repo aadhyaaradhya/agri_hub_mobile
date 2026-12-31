@@ -1,24 +1,24 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import app from '../../app.json';
-import { api, isDemo, isSample, type Contact, type Grade, type Inquiry, type Offer, type Person, type PartyRole } from '../api';
-import { ago, day, gradeText, gstState, isMobile, isValidGstin, KG_PER_LOT, KG_PER_TON, lotsText, mobileDigits, quantityText, rupees } from '../format';
+import { api, isDemo, isSample, type Grade, type Inquiry, type Offer, type Person, type PartyRole } from '../api';
+import { ago, day, gradeText, gstState, KG_PER_LOT, KG_PER_TON, lotsText, quantityText, rupees } from '../format';
 import { isAdmin, isBroker, isSupplier, useSession } from '../session';
 import { color } from '../theme';
 import { Button, ErrorText, Field, Press, Segments, T } from '../ui/basics';
 import { BackupPanel } from '../ui/backup';
-import { blankCompany, CompanyFields, companyReady, StillNeeded } from '../ui/companyForm';
 import { Chip, GradePicker, gradeReady } from '../ui/grades';
 import { roleLabel } from '../ui/rows';
 import { Ledger, modeHint, modes } from './Deals';
 import { CertificateScreen } from './Certificate';
 import { FindDeal } from './Matches';
-import { ContactFields, Invite, likelyLanguage } from './WhatsApp';
+import { NameParty, PartyForm } from './Party';
+import { ContactFields, Invite } from './WhatsApp';
 import { decimalText, Fact, PriceHistory, useAction } from './shared';
 
 type Unit = 'lot' | 'ton' | 'kg';
 const inKg: Record<Unit, number> = { lot: KG_PER_LOT, ton: KG_PER_TON, kg: 1 };
-/** Add supply or add demand. A broker also picks whose it is. With `edit` it corrects one that is there. */
+/** Add supply or add demand. A broker can also pick whose it is, or name them later. With `edit` it corrects one that is there. */
 export function AddStock({ kind, close, edit, locked }: { kind: 'supply' | 'demand'; close: () => void; edit?: Offer | Inquiry; locked?: boolean }) {
   const { me, people } = useSession();
   const { busy, error, run } = useAction(close);
@@ -36,7 +36,7 @@ export function AddStock({ kind, close, edit, locked }: { kind: 'supply' | 'dema
   const look = supply ? { tint: color.supply, ink: color.ink } : { tint: color.demand, ink: color.white };
   const kg = Math.round(Number(amount || 0) * inKg[unit]);
   const value = kg * Number(price || 0);
-  const missing = [!edit && isBroker(me) && !party && (supply ? 'supplier' : 'buyer'), !gradeReady(grade) && 'purity', !(kg > 0) && 'quantity', supply && !(Number(price) > 0) && 'asking price'].filter(Boolean);
+  const missing = [!gradeReady(grade) && 'purity', !(kg > 0) && 'quantity', supply && !(Number(price) > 0) && 'asking price'].filter(Boolean);
 
   const changeUnit = (next: Unit) => {
     if (kg) setAmount(String(Number((kg / inKg[next]).toFixed(4))));
@@ -50,16 +50,15 @@ export function AddStock({ kind, close, edit, locked }: { kind: 'supply' | 'dema
     ? api.addOffer({ supplierId: party ?? undefined, grade, quantityKg: kg, askingPricePerKg: Number(price), note })
     : api.addInquiry({ buyerId: party ?? undefined, grade, quantityKg: kg, note, buyerPricePerKg: Number(price) || null }), supply ? 'Supply added' : isBroker(me) ? 'Demand added' : 'Inquiry added');
 
-  if (!edit && isBroker(me) && parties.length === 0) return <T size={18}>Add {supply ? 'a supplier' : 'a buyer'} in Parties first, then come back here.</T>;
-
   return (
     <>
       {!edit && isBroker(me) && (
         <View style={{ gap: 8 }}>
-          <T size={15} weight="medium" tone={color.inkSoft}>{supply ? 'Supplier' : 'Buyer'}</T>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {parties.map((p) => <Chip key={p.id} label={p.company} on={p.id === party} {...look} onPress={() => setParty(p.id)} />)}
-          </View>
+          <T size={15} weight="medium" tone={color.inkSoft}>{supply ? 'Supplier (optional)' : 'Buyer (optional)'}</T>
+          {parties.length > 0 && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {parties.map((p) => <Chip key={p.id} label={p.company} on={p.id === party} {...look} onPress={() => setParty(p.id === party ? null : p.id)} />)}
+          </View>}
+          {!party && <T size={15} tone={color.inkSoft}>{`No name yet? Leave this empty. You add the ${supply ? 'supplier' : 'buyer'} before you lock the deal.`}</T>}
         </View>
       )}
       {locked ? <T size={16} tone={color.inkSoft}>{gradeText(grade, !supply)}. The type and purity can't change any more, because there is already a sample or a match. If they are wrong, close this and add a new one.</T>
@@ -116,6 +115,7 @@ export function OfferSheet({ offer: opened, close, toMatches }: { offer: Offer; 
         <Fact label="Added" value={ago(offer.createdAt)} />
         {sample ? <Fact label={`Sample ${sample.code}`} value={{ requested: 'Asked for', sent: 'On its way to you', received: 'With you' }[sample.status]} /> : null}
       </View>
+      {!finding && isBroker(me) && offer.open && offer.supplierId === null && <NameParty side="supplier" id={offer.id} />}
       {!finding && isBroker(me) && <PriceHistory ids={[offer.id]} />}
       {finding ? <FindDeal offer={offer} done={() => { close(); toMatches(); }} /> : <>
       {isBroker(me) && offer.open && offer.quantityKg > offer.bookedKg && <Button label="Find buyer" disabled={!!busy} onPress={() => setFinding(true)} />}
@@ -137,8 +137,9 @@ export function OfferSheet({ offer: opened, close, toMatches }: { offer: Offer; 
   );
 }
 
-export function InquirySheet({ inquiry, close, toMatches }: { inquiry: Inquiry; close: () => void; toMatches: () => void }) {
-  const { me, matches } = useSession();
+export function InquirySheet({ inquiry: opened, close, toMatches }: { inquiry: Inquiry; close: () => void; toMatches: () => void }) {
+  const { me, matches, inquiries } = useSession();
+  const inquiry = inquiries.find((i) => i.id === opened.id) ?? opened;
   const [editing, setEditing] = useState(false);
   const { busy, error, run } = useAction(close);
   const [finding, setFinding] = useState(false);
@@ -155,6 +156,7 @@ export function InquirySheet({ inquiry, close, toMatches }: { inquiry: Inquiry; 
         {inquiry.note ? <Fact label="Other details" value={inquiry.note} /> : null}
         <Fact label="Asked" value={ago(inquiry.createdAt)} />
       </View>
+      {!finding && isBroker(me) && inquiry.open && inquiry.buyerId === null && <NameParty side="buyer" id={inquiry.id} />}
       {!finding && isBroker(me) && <PriceHistory ids={[inquiry.id]} />}
       {isBroker(me) && inquiry.open && left > 0 && (finding
         ? <FindDeal inquiry={inquiry} done={() => { close(); toMatches(); }} />
@@ -256,48 +258,6 @@ export function PersonSheet({ person, close }: { person: Person; close: () => vo
         </>
       )}
       {ours && (person.status === 'approved' || person.status === 'rejected') && <RemoveParty person={person} close={close} />}
-    </>
-  );
-}
-
-export const AddPerson = ({ close }: { close: () => void }) => <PartyForm close={close} />;
-
-/** Adds a party, or with `edit` changes one: a mistake, a new certificate, a new contact person or number. */
-function PartyForm({ close, edit }: { close: () => void; edit?: Person }) {
-  const { busy, error, run } = useAction(close);
-  const { people } = useSession();
-  const [role, setRole] = useState<PartyRole>('supplier');
-  const [phone, setPhone] = useState(edit?.phone ?? '');
-  const [company, setCompany] = useState(edit ? { name: edit.name, company: edit.company, gstin: edit.gstin, city: edit.city } : blankCompany);
-  const [contact, setContact] = useState<Contact | null>(null);
-  // The GST number tells companies apart. Someone who runs several can use one mobile number for all of them.
-  const same = isValidGstin(company.gstin) ? people.find((p) => p.gstin === company.gstin && p.id !== edit?.id) : undefined;
-  const covered = same && (same.role === role || same.role === 'both');
-  const sharing = !same && isMobile(phone) ? people.filter((p) => p.phone === phone && p.id !== edit?.id) : [];
-  // Consent belongs to the number, so a new number starts without it.
-  const newNumber = !!edit && phone !== edit.phone;
-  const chosen = contact ?? { whatsApp: !newNumber && !!edit?.whatsApp, dailyRate: !newNumber && !!edit?.dailyRate, language: edit?.language ?? likelyLanguage(company.gstin) };
-  const renamed = !!edit && (edit.company !== company.company.trim() || edit.gstin !== company.gstin);
-  return (
-    <>
-      {!edit && <Segments value={role} onChange={setRole} options={[{ value: 'supplier', label: 'Supplier' }, { value: 'buyer', label: 'Buyer' }, { value: 'both', label: 'Both' }]} />}
-      {!edit && role === 'both' && <T size={16} tone={color.inkSoft}>They sell to you and buy from you, under one GST number.</T>}
-      <Field label="Mobile number" prefix="+91" keyboardType="phone-pad" maxLength={17} value={phone} onChangeText={(t) => setPhone(mobileDigits(t))} hint={phone.length === 10 && !isMobile(phone) ? 'An Indian mobile number starts with 6, 7, 8 or 9' : sharing.length ? `Also used by ${sharing.map((p) => p.company).join(', ')}. That is fine.` : 'They can log in with this number later'} hintTone={phone.length === 10 && !isMobile(phone) ? color.danger : color.inkSoft} />
-      <CompanyFields value={company} onChange={setCompany} taken={same && (
-        <View style={{ gap: 10 }}>
-          <T size={16}>{`${same.company} already has this GST number, as ${same.role === 'both' ? 'supplier and buyer' : `a ${same.role}`}.${edit ? ' Two parties can\'t share one.' : covered ? ' You can use them right away.' : same.status === 'approved' ? ' You don\'t need to add them again.' : ' Approve them in Parties first.'}`}</T>
-          {!edit && !covered && same.status === 'approved' && <Button label="Make them both" busy={!!busy} onPress={() => run('both', () => api.setPersonRole(same.id, 'both'), `${same.company} is now supplier and buyer`)} />}
-        </View>
-      )} />
-      <ContactFields theirs value={chosen} onChange={setContact} />
-      <ErrorText>{error}</ErrorText>
-      {same ? <T size={15} tone={color.inkSoft}>This GST number is already in your book. See the note under it.</T>
-        : <StillNeeded company={company} first={!isMobile(phone) && '10-digit mobile number'} />}
-      {edit && renamed && <T size={15} tone={color.inkSoft}>If you have booked deals with them, the old name and GST number stay on record here.</T>}
-      {edit ? <Button label="Save changes" busy={!!busy} disabled={!!same || !isMobile(phone) || !companyReady(company)}
-        onPress={() => run('save', () => api.updatePerson(edit.id, { ...company, ...chosen, phone }), `${company.company.trim()} updated`)} />
-      : <Button label={role === 'supplier' ? 'Add supplier' : role === 'buyer' ? 'Add buyer' : 'Add supplier and buyer'} busy={!!busy} disabled={!!same || !isMobile(phone) || !companyReady(company)}
-        onPress={() => run('save', () => api.addPerson({ ...company, ...chosen, role, phone }), `${company.company} added`)} />}
     </>
   );
 }

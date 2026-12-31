@@ -8,6 +8,7 @@ import { useSession } from '../session';
 import { color } from '../theme';
 import { Button, ErrorText, Field, Press, Segments, T } from '../ui/basics';
 import { Chip } from '../ui/grades';
+import { NameParty } from './Party';
 import { DealMessages } from './WhatsApp';
 import { decimalText, Fact, useAction } from './shared';
 
@@ -118,11 +119,13 @@ function TermsPicker({ label, value, onChange }: { label: string; value: Terms; 
  * Both prices can change as often as the bargaining needs. Locking the deal fixes them.
  * With `create` the match is only made when something is saved.
  */
-export function DealForm({ match, create, supplier, buyer, asked, quantityKg, product, free, need, done }: {
-  match?: BrokerMatch; create?: (body: Prices & { quantityKg: number }) => Promise<{ id: string }>; supplier: string; buyer: string;
+export function DealForm({ match, create, offerId, inquiryId, asked, quantityKg, product, free, need, done }: {
+  match?: BrokerMatch; create?: (body: Prices & { quantityKg: number }) => Promise<{ id: string }>; offerId: string; inquiryId: string;
   asked: number; quantityKg: number; product: Product; free: number; need: number; done?: () => void;
 }) {
-  const { me } = useSession();
+  const { me, offers, inquiries } = useSession();
+  const lot = offers.find((o) => o.id === offerId), wish = inquiries.find((i) => i.id === inquiryId);
+  const [noSupplier, noBuyer] = [!lot?.supplierId, !wish?.buyerId];
   const { busy, error, run } = useAction(done);
   const made = useRef(match?.id ?? null);
   const agreed = match?.quote?.status === 'accepted' ? match.quote : null;
@@ -151,7 +154,7 @@ export function DealForm({ match, create, supplier, buyer, asked, quantityKg, pr
   const priced = kg > 0 && booking.buyPricePerKg > 0 && booking.sellPricePerKg > 0;
   const termsReady = [buyerTerms, supplierTerms].every((t) => t.kind !== 'days' || (t.days >= 1 && t.days <= 180));
   const margin = kg ? result.earning / kg : 0;
-  const missing = [!kg && 'quantity', !booking.buyPricePerKg && !broker && 'your buying price', !booking.sellPricePerKg && (broker ? 'deal price' : 'your selling price'), !termsReady && 'days for payment'].filter(Boolean);
+  const missing = [noSupplier && "the supplier's name", noBuyer && "the buyer's name", !kg && 'quantity', !booking.buyPricePerKg && !broker && 'your buying price', !booking.sellPricePerKg && (broker ? 'deal price' : 'your selling price'), !termsReady && 'days for payment'].filter(Boolean);
   const prices = { quantityKg: kg, buyPricePerKg: booking.buyPricePerKg || null, sellPricePerKg: booking.sellPricePerKg || null };
 
   /** Makes the match the first time, and after that only updates it. */
@@ -166,8 +169,8 @@ export function DealForm({ match, create, supplier, buyer, asked, quantityKg, pr
       {agreed ? <View><Fact label="Quantity" value={quantityText(agreed.quantityKg)} /><Fact label="Price the buyer accepted" value={`${rupees(agreed.pricePerKg)} per kg`} /></View>
         : <Field label="Quantity" suffix="tons" keyboardType="decimal-pad" value={tons} onChangeText={(t) => setTons(decimalText(t, 3))} maxLength={9}
             hint={tooMuch ? `Too much. ${quantityText(free)} of the lot is free, and the buyer needs ${quantityText(need)}` : `${quantityText(free)} of the lot is free, the buyer needs ${quantityText(need)}`} hintTone={tooMuch ? color.danger : color.inkSoft} />}
-      {!broker && <Field label="You buy at" prefix="₹" suffix="per kg" keyboardType="decimal-pad" value={buy} onChangeText={(t) => setBuy(decimalText(t, 2))} maxLength={8} hint={`What you pay ${supplier}. Their price: ${rupees(asked)}`} />}
-      {!agreed && <Field label={broker ? 'Deal price for both sides' : 'You sell at'} prefix="₹" suffix="per kg" keyboardType="decimal-pad" value={sell} onChangeText={(t) => setSell(decimalText(t, 2))} maxLength={8} hint={broker ? 'The one price both sides agreed.' : `What ${buyer} pays you`} />}
+      {!broker && <Field label="You buy at" prefix="₹" suffix="per kg" keyboardType="decimal-pad" value={buy} onChangeText={(t) => setBuy(decimalText(t, 2))} maxLength={8} hint={`What you pay ${lot?.supplierCompany ?? 'the supplier'}. Their price: ${rupees(asked)}`} />}
+      {!agreed && <Field label={broker ? 'Deal price for both sides' : 'You sell at'} prefix="₹" suffix="per kg" keyboardType="decimal-pad" value={sell} onChangeText={(t) => setSell(decimalText(t, 2))} maxLength={8} hint={broker ? 'The one price both sides agreed.' : `What ${wish?.buyerCompany ?? 'the buyer'} pays you`} />}
       {broker && (
         <View style={{ flexDirection: 'row', gap: 10 }}>
           {!agreed && <Field label="From buyer" prefix="₹" suffix="/kg" keyboardType="decimal-pad" value={fromBuyer} onChangeText={(t) => setFromBuyer(decimalText(t, 2))} maxLength={6} style={{ flex: 1 }} />}
@@ -207,9 +210,11 @@ export function DealForm({ match, create, supplier, buyer, asked, quantityKg, pr
         </>
       )}
 
+      {noSupplier && <NameParty side="supplier" id={offerId} not={wish?.buyerId} />}
+      {noBuyer && <NameParty side="buyer" id={inquiryId} not={lot?.supplierId} />}
       <ErrorText>{error}</ErrorText>
       {missing.length > 0 && <T size={15} tone={color.inkSoft}>{`To lock the deal, still needed: ${missing.join(', ')}`}</T>}
-      <Button label={priced && result.earning < 0 ? 'Lock the deal at a loss' : 'Lock the deal'} busy={busy === 'lock'} disabled={!priced || !termsReady || tooMuch || !!busy}
+      <Button label={priced && result.earning < 0 ? 'Lock the deal at a loss' : 'Lock the deal'} busy={busy === 'lock'} disabled={noSupplier || noBuyer || !priced || !termsReady || tooMuch || !!busy}
         onPress={() => run('lock', async () => { const id = await keep(); await api.book(id, booking); }, `Deal locked: ${quantityText(kg)}`)} />
       {!agreed && <Button look="quiet" label="Save, not final yet" busy={busy === 'save'} disabled={!kg || tooMuch || !!busy} onPress={() => run('save', keep, 'Prices saved')} />}
       <T size={15} tone={color.inkSoft}>Locking fixes both prices. Until then, change them as often as you like.</T>

@@ -17,7 +17,7 @@ public static class Matching
             if (Actor(s, who) is not { } me || !me.Is(Role.Broker)) return Forbidden();
             if (s.Inquiries.Find(i => i.Id == id && i.BrokerId == me.Id) is not { } inquiry) return NotFound();
             return Results.Ok(s.Offers
-                .Where(o => o.BrokerId == me.Id && o.Open && o.SupplierId != inquiry.BuyerId && o.Grade.Product == inquiry.Grade.Product && s.LeftKg(o) > 0)
+                .Where(o => o.BrokerId == me.Id && o.Open && !SameCompany(o, inquiry) && o.Grade.Product == inquiry.Grade.Product && s.LeftKg(o) > 0)
                 .Where(o => !s.Matches.Exists(m => m.OfferId == o.Id && m.InquiryId == id && IsUnbooked(m)))
                 .Select(o => (Offer: o, Short: GradeRules.Shortfall(o.Grade, inquiry.Grade)))
                 .OrderBy(x => x.Short is not null)
@@ -32,7 +32,7 @@ public static class Matching
             if (Actor(s, who) is not { } me || !me.Is(Role.Broker)) return Forbidden();
             if (s.Offers.Find(o => o.Id == id && o.BrokerId == me.Id) is not { } offer) return NotFound();
             return Results.Ok(s.Inquiries
-                .Where(i => i.BrokerId == me.Id && i.Open && i.BuyerId != offer.SupplierId && i.Grade.Product == offer.Grade.Product && s.LeftKg(i) > 0)
+                .Where(i => i.BrokerId == me.Id && i.Open && !SameCompany(offer, i) && i.Grade.Product == offer.Grade.Product && s.LeftKg(i) > 0)
                 .Where(i => !s.Matches.Exists(m => m.OfferId == id && m.InquiryId == i.Id && IsUnbooked(m)))
                 .Select(i => (Inquiry: i, Short: GradeRules.Shortfall(offer.Grade, i.Grade)))
                 .OrderBy(x => x.Short is not null)
@@ -57,7 +57,7 @@ public static class Matching
             var offer = s.Offers.Find(o => o.Id == body.OfferId && o.BrokerId == me.Id && o.Open);
             var inquiry = s.Inquiries.Find(i => i.Id == body.InquiryId && i.BrokerId == me.Id && i.Open);
             if (offer is null || inquiry is null) return NotFound();
-            if (offer.SupplierId == inquiry.BuyerId) return Problem("This lot and this inquiry are from the same company.");
+            if (SameCompany(offer, inquiry)) return Problem("This lot and this inquiry are from the same company.");
             if (offer.Grade.Product != inquiry.Grade.Product) return Problem("These are different products.");
             if (GradeRules.Shortfall(offer.Grade, inquiry.Grade) is { } shortfall && !body.AcceptLowerGrade) return Problem(shortfall + ".");
             if (s.Matches.Exists(m => m.OfferId == offer.Id && m.InquiryId == inquiry.Id && IsUnbooked(m))) return Problem("These two are already matched.", 409);
@@ -188,7 +188,11 @@ public static class Matching
     /// <summary>Still being worked out. Once it is booked, the rest of the same lot can go to the same buyer in another deal.</summary>
     internal static bool IsUnbooked(Match m) => IsActive(m) && m.Status != MatchStatus.Booked;
     internal static bool IsActive(Match m) => m.Status is not (MatchStatus.Rejected or MatchStatus.Cancelled);
-    internal static Guid BuyerOf(Store s, Match m) => s.Inquiries.First(i => i.Id == m.InquiryId).BuyerId;
+    /// <summary>Null while the buyer isn't named. Never on a booked deal.</summary>
+    internal static Guid? BuyerOf(Store s, Match m) => s.Inquiries.First(i => i.Id == m.InquiryId).BuyerId;
+    internal static Guid? SupplierOf(Store s, Match m) => s.Offers.First(o => o.Id == m.OfferId).SupplierId;
+    /// <summary>Two sides that are both still unnamed are not the same company.</summary>
+    static bool SameCompany(Offer offer, Inquiry inquiry) => offer.SupplierId is { } supplier && supplier == inquiry.BuyerId;
 
     internal static string? QuantityProblem(Store s, Offer offer, Inquiry inquiry, long kg)
     {
@@ -206,7 +210,7 @@ public static class Matching
         var offer = s.Offers.First(o => o.Id == m.OfferId);
         var inquiry = s.Inquiries.First(i => i.Id == m.InquiryId);
         var sample = s.Samples.Find(x => x.OfferId == m.OfferId);
-        return new(m.Id, m.OfferId, m.InquiryId, s.Users.First(u => u.Id == offer.SupplierId).Company, s.Users.First(u => u.Id == inquiry.BuyerId).Company,
+        return new(m.Id, m.OfferId, m.InquiryId, s.Users.Find(u => u.Id == offer.SupplierId)?.Company, s.Users.Find(u => u.Id == inquiry.BuyerId)?.Company,
             offer.Grade.View(), inquiry.Grade.View(), m.QuantityKg, offer.NegotiatedPricePerKg ?? offer.AskingPricePerKg, Text(m.Status),
             sample is null ? null : SampleForBroker(sample), m.SampleSentAt is not null, m.Courier, m.Feedback,
             Deals.QuoteOf(m), Deals.DealForBroker(m), offer.SupplierId, inquiry.BuyerId, m.CreatedAt, m.BuyPricePerKg, m.SellPricePerKg);

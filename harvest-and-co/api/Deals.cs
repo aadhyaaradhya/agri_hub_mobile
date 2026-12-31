@@ -31,6 +31,7 @@ public static class Deals
             Matching.Step(id, who, store, null, (s, match) =>
             {
                 if (match.Status == MatchStatus.Booked) return "This deal is already booked.";
+                if (Matching.BuyerOf(s, match) is null) return "Add the buyer first. A quote needs someone to receive it.";
                 if (!ValidPrice(body.PricePerKg)) return "Enter a price per kg.";
                 if (!ValidBrokerage(body.BrokeragePerKg)) return "Enter the brokerage per kg.";
                 if (body.ValidHours is < 1 or > 720) return "A quote can stay open for up to 30 days.";
@@ -53,6 +54,9 @@ public static class Deals
             Matching.Step(id, who, store, null, (s, match) =>
             {
                 if (match.Status == MatchStatus.Booked) return "This deal is already booked.";
+                // Accounts, dues and bills all need to know who it is with.
+                if (Matching.SupplierOf(s, match) is null) return "Add the supplier before you lock the deal.";
+                if (Matching.BuyerOf(s, match) is null) return "Add the buyer before you lock the deal.";
                 var offer = s.Offers.First(o => o.Id == match.OfferId);
                 var inquiry = s.Inquiries.First(i => i.Id == match.InquiryId);
                 if (Matching.QuantityProblem(s, offer, inquiry, body.QuantityKg) is { } error) return error;

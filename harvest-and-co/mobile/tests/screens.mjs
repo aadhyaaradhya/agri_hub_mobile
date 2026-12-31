@@ -1,7 +1,7 @@
 /**
  * Uses the app the way a person with a phone does: every form, each compulsory field missing, each optional field
  * empty and filled, wrong entries, double taps, a whole deal in both ways of working, and restarts in between.
- * APP is a web build made with EXPO_PUBLIC_BOOK_ON_WEB=1.
+ * APP is a web build made with EXPO_PUBLIC_BOOK_ON_WEB=1. ONLY runs some parts, such as 'start my own|add supplier and buyer|rates'.
  */
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -10,7 +10,7 @@ import path from 'node:path';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
 const APP = process.env.APP ?? '/tmp/webt';
-const only = process.env.ONLY;
+const only = process.env.ONLY?.split('|');
 const server = http.createServer((q, r) => {
   let f = path.join(APP, decodeURIComponent(q.url.split('?')[0]));
   if (!f.startsWith(APP) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(APP, 'index.html');
@@ -78,7 +78,7 @@ const shot = async (name) => { if (process.env.SHOTS) { await sleep(500); await 
 const keep = () => p.evaluate(() => Object.fromEntries(Object.entries(localStorage)));
 const restart = async () => { await p.reload(); await p.waitForFunction(() => document.body.innerText.length > 40); await sleep(700); };
 async function part(name, work) {
-  if (only && !name.includes(only)) return;
+  if (only && !only.some((o) => name.includes(o))) return;
   where = name; const before = failures.length;
   try { await work(); } catch (e) { ok('finished', false, `${e.message.split('\n').slice(0, 3).join(' ')}\n  on screen: ${(await words().catch(() => '')).slice(-600).replace(/\n/g, ' / ')}`); }
   console.log(`${failures.length === before ? 'ok    ' : 'FAILED'} ${name}`);
@@ -107,8 +107,8 @@ await part('start my own book', async () => {
   ok('home opens', await sees('Add supply'));
   const b = await book(); ok('nothing invented inside', b.people.length === 0 && !b.offers.length && !b.inquiries.length && !b.matches.length, JSON.stringify(Object.keys(b)));
   for (const t of ['Supply', 'Demand', 'Deals', 'Parties', 'Home']) { await tab(t); await fits(`empty ${t}`); }
-  await tap('Add supply'); ok('says to add a supplier first', await sees('Add a supplier in Parties first')); await close();
-  await tap('Add demand'); ok('says to add a buyer first', await sees('Add a buyer in Parties first')); await close();
+  await tap('Add supply'); ok('supply opens with no parties yet', await sees('Supplier (optional)') && await sees('Still needed: purity, asking price')); await close();
+  await tap('Add demand'); ok('demand too', await sees('Buyer (optional)') && await sees('Still needed: purity')); await close();
   empty = await keep();
 });
 
@@ -186,9 +186,10 @@ await part('a message goes away once corrected', async () => {
 
 await part('add supply', async () => {
   await phone(people); await tap('Add supply');
-  ok('grey at first and says why', await grey('Add supply') && await sees('Still needed: supplier, purity, asking price'));
+  ok('grey at first and says why', await grey('Add supply') && await sees('Still needed: purity, asking price'));
   await tap('Shree Supplier'); await tap('98%'); await type('Asking price', '500');
   ok('ready with compulsory fields only', !(await grey('Add supply')));
+  await tap('Shree Supplier'); ok('a chosen supplier can be taken off again', await sees('No name yet?') && !(await grey('Add supply'))); await tap('Shree Supplier'); ok('and chosen again', !(await words()).includes('No name yet?'));
   await tap('More'); ok('plus adds a lot', (await valueOf('Quantity')) === '2'); await tap('Less'); await tap('Less'); await tap('Less'); ok('never below zero', (await valueOf('Quantity')) === '0'); ok('grey at zero', await grey('Add supply'));
   for (const [q, bad] of [['', 1], ['0', 1], ['0.00001', 1], ['.', 1], ['1..5', 0], ['-3', 0], ['abc', 1], ['1', 0]]) { await type('Quantity', q); ok(`quantity "${q}" ${bad ? 'refused' : 'is made clean'}`, (await grey('Add supply')) === !!bad, await valueOf('Quantity')); }
   for (const [q, bad] of [['', 1], ['0', 1], ['0.00', 1], ['.', 1], ['12.345', 0]]) { await type('Asking price', q); ok(`price "${q}"`, (await grey('Add supply')) === !!bad); }
@@ -220,7 +221,7 @@ await part('add supply', async () => {
 
 await part('add demand', async () => {
   await phone(people); await tap('Add demand');
-  ok('grey at first and says why', await grey('Add demand') && await sees('Still needed: buyer, purity'));
+  ok('grey at first and says why', await grey('Add demand') && await sees('Still needed: purity'));
   await p.getByRole('button', { name: new RegExp(buyerName) }).last().click(); await tap('98%');
   ok('ready with compulsory fields only', !(await grey('Add demand')));
   await type('Quantity', '0'); ok('grey at zero', await grey('Add demand'));
@@ -237,6 +238,34 @@ const addLot = async (tons, price, purity = '98%') => { await tab('Home'); await
 const addWish = async (tons, purity = '98%') => { await tab('Home'); await tap('Add demand'); await p.getByRole('button', { name: new RegExp(buyerName) }).last().click(); await tap(purity); await choose('Tons'); await type('Quantity', String(tons)); await tap('Add demand'); await sleep(700); };
 const openDeal = async (segment) => { await close(); await tab('Deals'); if (segment) { await p.getByText(segment, { exact: true }).last().click(); await sleep(200); } await row(buyerName); };
 const status = async () => (await deals()).at(-1).status;
+
+await part('party named later', async () => {
+  await phone(empty); await tab('Home'); await tap('Add supply'); await tap('98%'); await type('Asking price', '500'); await type('Other details', 'Ramesh called, Sidhpur'); await fits('supply without a party'); await shot('unnamed-add'); await twice('Add supply');
+  ok('one lot without a supplier', (await lots()).length === 1 && (await lots())[0].supplierId === null && (await lots())[0].supplierCompany === null, JSON.stringify(await lots()));
+  await tap('Add demand'); await tap('98%'); await type("Buyer's price", '530'); await tap('Add demand'); await sleep(700); ok('and a demand without a buyer', (await wishes()).length === 1 && (await wishes())[0].buyerId === null);
+  await sleep(3400); await fits('home with unnamed entries'); await shot('unnamed-home'); await tab('Supply'); ok('the list says so, with the details', await sees('Supplier not named yet') && await sees('Ramesh called')); await fits('unnamed supply');
+  await restart(); await tab('Demand'); ok('kept after a restart', await sees('Buyer not named yet')); await row('Buyer not named yet'); ok('it asks who', await sees('Who is the buyer?')); await fits('unnamed demand'); await shot('unnamed-demand');
+  await tap('Find supply'); await sleep(500); await p.getByText('Supplier not named yet').last().click(); await sleep(300); await type('You sell at', '530'); await fits('prices without parties');
+  ok('locking waits for both names', await grey('Lock the deal') && await sees("still needed: the supplier's name, the buyer's name") && await sees('Who is the supplier?')); await twice('Save, not final yet'); ok('bargaining is saved', (await deals()).length === 1 && (await status()) === 'matched');
+  await close(); await tab('Deals'); ok('the list says what is next', await sees('Add the supplier and buyer, then lock the deal')); await fits('unnamed deal in the list'); await shot('unnamed-deals');
+  await row('Supplier not named yet'); ok('still waits', await grey('Lock the deal')); await type('You sell at', '535');
+  // A new supplier, from inside the deal.
+  await tap('Add a new supplier'); ok('needs every detail', await grey('Add supplier')); ok('buyer only is not offered', !(await p.getByText('Buyer', { exact: true }).filter({ visible: true }).count() > 1)); await fill(person); await fits('new supplier in the deal'); await shot('unnamed-new-party'); await twice('Add supplier');
+  ok('one supplier, on the lot', (await book()).people.length === 1 && (await lots())[0].supplierCompany === 'Shree Supplier' && (await lots())[0].supplierId === (await book()).people[0].id);
+  ok('the price typed before is still there', (await valueOf('You sell at')) === '535'); ok('only the buyer is missing', await grey('Lock the deal') && await sees("still needed: the buyer's name") && !(await words()).includes('Who is the supplier?')); await shot('unnamed-half');
+  // The other side of the same deal can't be the buyer. Another company that only sells becomes both.
+  await tap('Add a new buyer'); await type('GST number', person['GST number']); ok('not the same company', await sees('They are the other side of this deal') && await grey('Add buyer') && !(await button('Make them both and use them').count()));
+  await fill({ 'Mobile number': '9812345679', 'GST number': '27AABCB5512K1ZS', 'Company name': 'Mumbai Foods', 'Contact person': 'Sam', City: 'Mumbai' }); await tap('Add buyer'); await sleep(900);
+  ok('both named', (await wishes())[0].buyerCompany === 'Mumbai Foods' && !(await words()).includes('Who is the')); ok('and now it can be locked', !(await grey('Lock the deal'))); await fits('named deal'); await twice('Lock the deal');
+  ok('locked once at the last prices', (await deals()).length === 1 && (await status()) === 'booked' && (await deals())[0].deal.sellPricePerKg === 535); await fits('locked deal'); await close();
+  await tab('Parties'); await row('Mumbai Foods'); ok("on the buyer's account", await sees('56,17,500')); await close();
+  // From the entry itself, with a party that is already there.
+  await tab('Home'); await tap('Add supply'); await tap('98%'); await type('Asking price', '510'); await tap('Add supply'); await sleep(700); await tab('Supply'); await row('Supplier not named yet'); await shot('unnamed-lot'); await tap('Shree Supplier'); await twice('Save Shree Supplier as supplier');
+  ok('named from the lot, which stays open', (await lots())[1].supplierCompany === 'Shree Supplier' && await button('Find buyer').count() === 1 && !(await words()).includes('Who is the supplier?')); await close();
+  await tab('Home'); await tap('Add demand'); await tap('98%'); await tap('Add demand'); await sleep(700); await tab('Demand'); await row('Buyer not named yet'); await tap('Add a new buyer'); await type('GST number', '27AABCB5512K1ZS'); await tap('Use this company'); await sleep(900); ok('a known GST number uses the record that is there', (await wishes())[1].buyerCompany === 'Mumbai Foods' && (await book()).people.length === 2); await close();
+  await tab('Home'); await tap('Add demand'); await tap('98%'); await tap('Add demand'); await sleep(700); await tab('Demand'); await row('Buyer not named yet'); await tap('Add a new buyer'); await type('GST number', person['GST number']); await tap('Make them both and use them'); await sleep(900); ok('a supplier can become the buyer too', (await wishes())[2].buyerCompany === 'Shree Supplier' && (await book()).people[0].role === 'both'); await close();
+  await tab('Home'); await tap('Add supply'); await tap('98%'); await type('Asking price', '1'); await tap('Add supply'); await sleep(700); await tab('Supply'); await row('Supplier not named yet'); await tap('Close this lot'); await sleep(600); ok('an unnamed lot can be closed', !(await lots())[2].open); await restart(); ok('all kept', (await lots()).length === 3 && (await wishes()).length === 3);
+});
 
 await part('match supplier to buyer', async () => {
   await phone(people); await addLot(10, 500); await addLot(10, 450, '85%'); await addWish(8);
@@ -430,6 +459,7 @@ await part('backup and restore', async () => {
 });
 
 await part('small old phone', async () => {
+  await phone(empty, { width: 320, height: 568 }); await tap('Add supply'); await tap('98%'); await type('Asking price', '500'); await tap('Add supply'); await sleep(700); await tab('Supply'); await fits('unnamed at 320'); await row('Supplier not named yet'); await fits('unnamed lot at 320'); await tap('Add a new supplier'); await fits('new party at 320'); await p.context().close();
   await phone(stocked, { width: 320, height: 568 }); await toBooking();
   for (const t of ['Home', 'Supply', 'Demand', 'Deals', 'Parties']) { await tab(t); await fits(`${t} at 320`); }
   await tab('Home'); await tap('Add supply'); await fits('supply form at 320'); await tap('Shree Supplier'); await tap('98%'); await type('Asking price', '500'); await tap('Add supply'); await sleep(600); ok('can still save', (await lots()).length === 3);

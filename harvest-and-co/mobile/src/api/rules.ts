@@ -77,9 +77,10 @@ const active = (m: Match) => m.status !== 'rejected' && m.status !== 'cancelled'
 /** A step that only makes sense at one point. `from` null means any time while the match is alive. */
 export const step = (m: Match | undefined, from: MatchStatus | null): Problem => (!m ? 'Not found.' : (from ? m.status === from : active(m)) ? null : MOVED);
 
-export function pair(lot: { open: boolean; grade: Grade; supplierId: string } | undefined, wish: { open: boolean; grade: Grade; buyerId: string } | undefined, already: boolean, acceptLower: boolean): Problem {
+export function pair(lot: { open: boolean; grade: Grade; supplierId: string | null } | undefined, wish: { open: boolean; grade: Grade; buyerId: string | null } | undefined, already: boolean, acceptLower: boolean): Problem {
   if (!lot?.open || !wish?.open) return 'This lot or inquiry is closed.';
-  if (lot.supplierId === wish.buyerId) return 'This lot and this inquiry are from the same company.';
+  // Two sides that are both still unnamed are not the same company.
+  if (lot.supplierId !== null && lot.supplierId === wish.buyerId) return 'This lot and this inquiry are from the same company.';
   if (lot.grade.product !== wish.grade.product) return 'These are different products.';
   const short = shortfall(lot.grade, wish.grade);
   if (short && !acceptLower) return `${short}.`;
@@ -89,6 +90,10 @@ export function pair(lot: { open: boolean; grade: Grade; supplierId: string } | 
 export const prices = (p: { buyPricePerKg?: number | null; sellPricePerKg?: number | null }): Problem =>
   ([p.buyPricePerKg, p.sellPricePerKg].every((x) => x === null || x === undefined || validPrice(x)) ? null : 'Enter the price per kg.');
 export const unbooked = (m: Match | undefined): Problem => step(m, null) ?? (m!.status === 'booked' ? 'This deal is already booked.' : null);
+
+/** Accounts, dues and bills all need to know who a deal is with. */
+export const named = (supplierId: string | null, buyerId: string | null): Problem =>
+  (supplierId === null ? 'Add the supplier before you lock the deal.' : buyerId === null ? 'Add the buyer before you lock the deal.' : null);
 
 export function quote(m: Match, q: { pricePerKg: number; brokeragePerKg: number; validHours: number }): Problem {
   if (m.status === 'booked') return 'This deal is already booked.';

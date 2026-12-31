@@ -37,13 +37,13 @@ const people: Person[] = [
   { id: '7', role: 'supplier', status: 'pending', name: 'Jignesh Chaudhary', company: 'Umang Processing', city: 'Mehsana', gstin: gst('24AAFCU7747M1Z'), phone: '9800000007', createdAt: hoursAgo(5) },
 ];
 
-const offer = (o: Partial<StoredOffer> & { supplierId: string; grade: Grade; quantityKg: number; askingPricePerKg: number }): StoredOffer => {
-  const p = people.find((x) => x.id === o.supplierId)!;
-  return { id: id(), note: null, open: true, bookedKg: 0, createdAt: new Date().toISOString(), negotiatedPricePerKg: null, certificate: null, supplierCompany: p.company, supplierCity: p.city, ...o };
+const offer = (o: Partial<StoredOffer> & { supplierId: string | null; grade: Grade; quantityKg: number; askingPricePerKg: number }): StoredOffer => {
+  const p = people.find((x) => x.id === o.supplierId);
+  return { id: id(), note: null, open: true, bookedKg: 0, createdAt: new Date().toISOString(), negotiatedPricePerKg: null, certificate: null, supplierCompany: p?.company ?? null, supplierCity: p?.city ?? null, ...o };
 };
-const inquiry = (i: Partial<StoredInquiry> & { buyerId: string; grade: Grade; quantityKg: number }): StoredInquiry => {
-  const p = people.find((x) => x.id === i.buyerId)!;
-  return { id: id(), note: null, open: true, bookedKg: 0, createdAt: new Date().toISOString(), buyerPricePerKg: null, buyerCompany: p.company, buyerCity: p.city, ...i };
+const inquiry = (i: Partial<StoredInquiry> & { buyerId: string | null; grade: Grade; quantityKg: number }): StoredInquiry => {
+  const p = people.find((x) => x.id === i.buyerId);
+  return { id: id(), note: null, open: true, bookedKg: 0, createdAt: new Date().toISOString(), buyerPricePerKg: null, buyerCompany: p?.company ?? null, buyerCity: p?.city ?? null, ...i };
 };
 
 const g = (product: Product, purity: number | null = null, mesh: number | null = null): Grade => ({ product, purity, mesh });
@@ -195,6 +195,9 @@ function wellFormed(s: Snapshot): boolean {
   if (!ids.every(filled) || new Set(ids).size !== ids.length || ids.some((x) => Number(x) >= s.nextId)) return false;
   const has = (list: { id: string }[]) => { const known = new Set(list.map((x) => x.id)); return (x: string) => known.has(x); };
   const person = has(s.people), lot = has(s.offers), wish = has(s.inquiries);
+  // A lot or demand either has its party, or is still waiting for one.
+  const party = (id: string | null, company: string | null) => (id === null ? company === null : person(id) && filled(company));
+  const named = new Set([...s.offers.filter((o) => o.supplierId !== null), ...s.inquiries.filter((i) => i.buyerId !== null)].map((x) => x.id));
   const phones = new Set(s.contacts.map(([number, c]) => (typeof c.whatsApp === 'boolean' && ['en', 'gu', 'hi'].includes(c.language) ? number : '')));
   const gradeOk = (x: Grade) => rules.grade(x) === null;
   const termsOk = (x: { kind: string; days: number }) => ['advance', 'delivery', 'days'].includes(x.kind) && amount(x.days);
@@ -203,11 +206,11 @@ function wellFormed(s: Snapshot): boolean {
     && d.payments.every((p) => filled(p.id) && (p.side === 'buyer' || p.side === 'supplier') && amount(p.amount) && date(p.paidOn) && maybe(p.reference));
   return phones.has(s.owner.phone) && (!s.owner.letterhead || rules.letterhead(s.owner.letterhead) === null)
     && s.people.every((p) => partyRoles.includes(p.role) && ['approved', 'pending', 'rejected'].includes(p.status) && [p.name, p.company, p.city, p.gstin, p.phone].every(filled) && phones.has(p.phone) && date(p.createdAt) && (p.earlier === undefined || p.earlier.every((e) => filled(e.company) && filled(e.gstin) && date(e.until))))
-    && s.offers.every((o) => person(o.supplierId) && gradeOk(o.grade) && amount(o.quantityKg) && amount(o.askingPricePerKg) && amount(o.bookedKg) && (o.negotiatedPricePerKg === null || amount(o.negotiatedPricePerKg)) && (!o.certificate || rules.certificate(o.certificate, o.grade) === null) && filled(o.supplierCompany) && typeof o.open === 'boolean' && maybe(o.note) && date(o.createdAt))
-    && s.inquiries.every((i) => person(i.buyerId) && gradeOk(i.grade) && amount(i.quantityKg) && amount(i.bookedKg) && filled(i.buyerCompany) && rules.maybePrice(i.buyerPricePerKg) === null && typeof i.open === 'boolean' && maybe(i.note) && date(i.createdAt))
+    && s.offers.every((o) => party(o.supplierId, o.supplierCompany) && gradeOk(o.grade) && amount(o.quantityKg) && amount(o.askingPricePerKg) && amount(o.bookedKg) && (o.negotiatedPricePerKg === null || amount(o.negotiatedPricePerKg)) && (!o.certificate || rules.certificate(o.certificate, o.grade) === null) && typeof o.open === 'boolean' && maybe(o.note) && date(o.createdAt))
+    && s.inquiries.every((i) => party(i.buyerId, i.buyerCompany) && gradeOk(i.grade) && amount(i.quantityKg) && amount(i.bookedKg) && rules.maybePrice(i.buyerPricePerKg) === null && typeof i.open === 'boolean' && maybe(i.note) && date(i.createdAt))
     && s.samples.every((x) => filled(x.id) && lot(x.offerId) && ['requested', 'sent', 'received'].includes(x.status) && filled(x.code) && date(x.requestedAt))
     && s.matches.every((m) => lot(m.offerId) && wish(m.inquiryId) && ['matched', 'samplesent', 'approved', 'rejected', 'booked', 'cancelled'].includes(m.status) && amount(m.quantityKg) && [m.buyPricePerKg, m.sellPricePerKg].every((x) => x === undefined || x === null || amount(x)) && date(m.createdAt) && (m.sentAt === null || date(m.sentAt)) && maybe(m.courier) && maybe(m.feedback)
-      && (m.deal ? dealOk(m.deal) : m.status !== 'booked') && (!m.quote || (amount(m.quote.pricePerKg) && amount(m.quote.brokeragePerKg) && amount(m.quote.total) && date(m.quote.validUntil))))
+      && (m.deal ? dealOk(m.deal) && named.has(m.offerId) && named.has(m.inquiryId) : m.status !== 'booked') && (!m.quote || (amount(m.quote.pricePerKg) && amount(m.quote.brokeragePerKg) && amount(m.quote.total) && date(m.quote.validUntil))))
     && s.messages.every((m) => [m.id, m.text, m.to].every(text) && Array.isArray(m.buttons) && Array.isArray(m.keys) && date(m.createdAt))
     && s.rates.sources.every((x) => filled(x.id) && filled(x.name)) && s.rates.reports.every((r) => filled(r.id) && amount(r.pricePerKg))
     && s.rates.cards.every((c) => date(c.date) && c.lines.every((l) => [l.low, l.middle, l.high].every(amount)))
@@ -262,6 +265,7 @@ export function demoApi(): Api {
 const byId = <T extends { id: string }>(list: T[], wanted: string) => list.find((x) => x.id === wanted);
 const NONE = 'Not found.';
 const sameGrade = (a: Grade, b: Grade) => a.product === b.product && a.purity === b.purity && a.mesh === b.mesh;
+/** Nobody named is fine; somebody unknown is not. */
 const partyOk = (wanted: string | undefined, side: 'supplier' | 'buyer') => wanted === undefined || people.some((p) => p.id === wanted && can(p, side) && p.status === 'approved');
 /** Runs before the change of the same name. Taps by the invented supplier and buyer in the sample pass through the same rules. */
 const checks: { [K in keyof Api]?: (...a: Parameters<Api[K]>) => rules.Problem } = {
@@ -282,6 +286,12 @@ const checks: { [K in keyof Api]?: (...a: Parameters<Api[K]>) => rules.Problem }
   decide: (personId) => { const p = byId(people, personId); return !p ? NONE : p.status !== 'pending' ? 'This request has already been decided.' : null; },
   addOffer: (b) => rules.stock(b) ?? (rules.validPrice(b.askingPricePerKg) ? null : 'Enter the asking price per kg.') ?? (partyOk(b.supplierId, 'supplier') ? null : 'Choose one of your approved suppliers.'),
   addInquiry: (b) => rules.stock(b) ?? rules.maybePrice(b.buyerPricePerKg) ?? (partyOk(b.buyerId, 'buyer') ? null : 'Choose one of your approved buyers.'),
+  setSupplier: (offerId, personId) => { const o = byId(offers, offerId);
+    return !o?.open ? NONE : o.supplierId !== null ? 'This lot already has a supplier.' : !personId || !partyOk(personId, 'supplier') ? 'Choose one of your approved suppliers.'
+      : matches.some((m) => m.offerId === offerId && !ended(m) && byId(inquiries, m.inquiryId)!.buyerId === personId) ? 'They are the buyer in a match with this lot.' : null; },
+  setBuyer: (inquiryId, personId) => { const i = byId(inquiries, inquiryId);
+    return !i?.open ? NONE : i.buyerId !== null ? 'This demand already has a buyer.' : !personId || !partyOk(personId, 'buyer') ? 'Choose one of your approved buyers.'
+      : matches.some((m) => m.inquiryId === inquiryId && !ended(m) && byId(offers, m.offerId)!.supplierId === personId) ? 'They are the supplier in a match with this demand.' : null; },
   setNegotiatedPrice: (offerId, price) => (!byId(offers, offerId) ? NONE : price === null ? null : rules.price(price)),
   setCertificate: (offerId, c) => { const o = byId(offers, offerId); return !o ? NONE : c ? rules.certificate(c, o.grade) : o.certificate ? null : NONE; },
   setLetterhead: (h) => rules.letterhead(h),
@@ -295,9 +305,9 @@ const checks: { [K in keyof Api]?: (...a: Parameters<Api[K]>) => rules.Problem }
   sendSample: (matchId, courier) => rules.step(byId(matches, matchId), 'matched') ?? (samples.some((x) => x.offerId === matchOf(matchId).offerId && x.status === 'received') ? null : "You don't have a sample of this lot yet.") ?? rules.note(courier),
   skipSample: (matchId) => rules.step(byId(matches, matchId), 'matched'),
   answerSample: (matchId, _approve, feedback) => rules.step(byId(matches, matchId), 'samplesent') ?? rules.note(feedback, 500),
-  sendQuote: (matchId, q) => rules.step(byId(matches, matchId), null) ?? rules.quote(matchOf(matchId), q),
+  sendQuote: (matchId, q) => rules.step(byId(matches, matchId), null) ?? (matchOf(matchId).status !== 'booked' && !buyerOf(matchId) ? 'Add the buyer first. A quote needs someone to receive it.' : null) ?? rules.quote(matchOf(matchId), q),
   answerQuote: (matchId) => { const m = byId(matches, matchId); return !m?.quote ? NONE : m.status === 'booked' || ended(m) || m.quote.status === 'accepted' || m.quote.status === 'declined' ? 'This quote is no longer open.' : null; },
-  book: (matchId, b) => rules.unbooked(byId(matches, matchId)) ?? rules.quantity(b.quantityKg) ?? rules.booking(matchOf(matchId), b),
+  book: (matchId, b) => rules.unbooked(byId(matches, matchId)) ?? rules.named(byId(offers, matchOf(matchId).offerId)!.supplierId, byId(inquiries, matchOf(matchId).inquiryId)!.buyerId) ?? rules.quantity(b.quantityKg) ?? rules.booking(matchOf(matchId), b),
   dispatch: (matchId, d) => rules.step(byId(matches, matchId), 'booked') ?? rules.dispatch(matchOf(matchId), d),
   markDelivered: (matchId) => rules.step(byId(matches, matchId), 'booked') ?? (matchOf(matchId).deal!.dispatchedOn ? null : 'Mark it as dispatched first.'),
   addPayment: (matchId, p) => rules.step(byId(matches, matchId), 'booked') ?? rules.payment(matchOf(matchId), p),
@@ -385,7 +395,7 @@ function memoryApi(): Api {
       const { whatsApp, language, dailyRate, phone: number, gstin } = body;
       const [name, company, city] = [body.name.trim(), body.company.trim(), body.city.trim()];
       // Booked deals were made under the old name and number, so those stay on record.
-      const traded = matches.some((m) => m.status === 'booked' && (buyerOf(m.id).id === personId || supplierOf(m.id).id === personId));
+      const traded = matches.some((m) => m.status === 'booked' && (buyerOf(m.id)?.id === personId || supplierOf(m.id)?.id === personId));
       if (traded && (company !== p.company || gstin !== p.gstin)) p.earlier = [...(p.earlier ?? []), { company: p.company, gstin: p.gstin, until: indiaDate() }];
       const old = p.phone;
       Object.assign(p, { name, company, city, gstin, phone: number });
@@ -407,12 +417,14 @@ function memoryApi(): Api {
     },
     offers: () => wait(newestFirst(isBroker() ? offers : offers.filter((o) => o.supplierId === self()?.id)
       .map(({ negotiatedPricePerKg: _n, supplierCompany: _c, supplierCity: _t, supplierId: _s, ...own }) => own as StoredOffer))),
-    async addOffer({ supplierId, ...body }) { const o = offer({ ...body, note: body.note?.trim() || null, supplierId: supplierId ?? self()!.id }); offers.push(o); const p = personOf(o.supplierId); tell(isBroker() ? p : null, isBroker() ? 'supply_noted' : 'new_supply', (w) => [isBroker() ? p.name : p.company, w.grade(o.grade), w.kg(o.quantityKg)]); await wait(null); },
+    async addOffer({ supplierId, ...body }) { const o = offer({ ...body, note: body.note?.trim() || null, supplierId: supplierId ?? self()?.id ?? null }); offers.push(o); noteSupply(o, isBroker()); await wait(null); },
+    async setSupplier(offerId, personId) { const o = byId(offers, offerId)!, p = personOf(personId)!; Object.assign(o, { supplierId: p.id, supplierCompany: p.company, supplierCity: p.city }); noteSupply(o, true); await wait(null); },
     async setNegotiatedPrice(offerId, price) { offers.find((o) => o.id === offerId)!.negotiatedPricePerKg = price; await wait(null); },
     async closeOffer(offerId) { offers.find((o) => o.id === offerId)!.open = false; endUnbooked((m) => m.offerId === offerId); await wait(null); },
     inquiries: () => wait(newestFirst(isBroker() ? inquiries : inquiries.filter((i) => i.buyerId === self()?.id)
       .map(({ buyerCompany: _c, buyerCity: _t, buyerId: _b, buyerPricePerKg: _p, ...own }) => own as StoredInquiry))),
-    async addInquiry({ buyerId, ...body }) { const i = inquiry({ ...body, buyerPricePerKg: isBroker() ? body.buyerPricePerKg ?? null : null, note: body.note?.trim() || null, buyerId: buyerId ?? self()!.id }); inquiries.push(i); const p = personOf(i.buyerId); tell(isBroker() ? p : null, isBroker() ? 'demand_noted' : 'new_demand', (w) => [isBroker() ? p.name : p.company, w.grade(i.grade), w.kg(i.quantityKg)]); await wait(null); },
+    async addInquiry({ buyerId, ...body }) { const i = inquiry({ ...body, buyerPricePerKg: isBroker() ? body.buyerPricePerKg ?? null : null, note: body.note?.trim() || null, buyerId: buyerId ?? self()?.id ?? null }); inquiries.push(i); noteDemand(i, isBroker()); await wait(null); },
+    async setBuyer(inquiryId, personId) { const i = byId(inquiries, inquiryId)!, p = personOf(personId)!; Object.assign(i, { buyerId: p.id, buyerCompany: p.company, buyerCity: p.city }); noteDemand(i, true); await wait(null); },
     async closeInquiry(inquiryId) { inquiries.find((i) => i.id === inquiryId)!.open = false; endUnbooked((m) => m.inquiryId === inquiryId); await wait(null); },
     priceHistory: (recordId) => wait(isBroker() ? history.filter((c) => c.id === recordId && isPrice(c.field)).map(({ at, field, from, to }) => ({ at, by: null, field, from: from as number | null, to: to as number | null })) : []),
     market() {
@@ -434,7 +446,7 @@ function memoryApi(): Api {
       const gap = (o: StoredOffer) => Math.abs((o.grade.purity ?? 0) - (wanted.purity ?? 0));
       const price = (o: StoredOffer) => o.negotiatedPricePerKg ?? o.askingPricePerKg;
       return wait(offers
-        .filter((o) => o.open && left(o) > 0 && o.supplierId !== buyerId && o.grade.product === wanted.product && !matches.some((m) => m.offerId === o.id && m.inquiryId === inquiryId && unbooked(m)))
+        .filter((o) => o.open && left(o) > 0 && (buyerId === null || o.supplierId !== buyerId) && o.grade.product === wanted.product && !matches.some((m) => m.offerId === o.id && m.inquiryId === inquiryId && unbooked(m)))
         .map((o) => { const reason = shortfall(o.grade, wanted); return { offer: o as Offer, leftKg: left(o), fits: !reason, reason }; })
         .sort((a, b) => Number(b.fits) - Number(a.fits) || gap(a.offer as StoredOffer) - gap(b.offer as StoredOffer) || price(a.offer as StoredOffer) - price(b.offer as StoredOffer)));
     },
@@ -442,7 +454,7 @@ function memoryApi(): Api {
       const { grade: have, supplierId } = offers.find((o) => o.id === offerId)!;
       const gap = (w: Wanted) => Math.abs((w.inquiry.grade.purity ?? 0) - (have.purity ?? 0));
       return wait(inquiries
-        .filter((i) => i.open && i.quantityKg > i.bookedKg && i.buyerId !== supplierId && i.grade.product === have.product && !matches.some((m) => m.offerId === offerId && m.inquiryId === i.id && unbooked(m)))
+        .filter((i) => i.open && i.quantityKg > i.bookedKg && (supplierId === null || i.buyerId !== supplierId) && i.grade.product === have.product && !matches.some((m) => m.offerId === offerId && m.inquiryId === i.id && unbooked(m)))
         .map((i): Wanted => { const reason = shortfall(have, i.grade); return { inquiry: i, leftKg: i.quantityKg - i.bookedKg, fits: !reason, reason }; })
         .sort((a, b) => Number(b.fits) - Number(a.fits) || gap(a) - gap(b)));
     },
@@ -472,8 +484,8 @@ function memoryApi(): Api {
       const o = offers.find((y) => y.id === x.offerId)!;
       return o.supplierId === self()?.id ? [{ id: x.id, offerId: x.offerId, status: x.status, requestedAt: x.requestedAt, grade: o.grade, lotKg: o.quantityKg }] : [];
     })),
-    async askForSample(offerId) { samples.push({ id: id(), offerId, status: 'requested', code: Math.random().toString(36).slice(2, 6).toUpperCase(), supplierCourier: null, requestedAt: new Date().toISOString() }); const o = offers.find((x) => x.id === offerId)!; tell(personOf(o.supplierId), 'sample_needed', (w) => [personOf(o.supplierId).name, w.grade(o.grade), w.kg(o.quantityKg), owner.name!], undefined, samples[samples.length - 1].id); await wait(null); },
-    async markSampleSent(sampleId, courier) { const x = samples.find((y) => y.id === sampleId)!; Object.assign(x, { status: 'sent', supplierCourier: courier || null }); const o = offers.find((y) => y.id === x.offerId)!; tell(null, 'sample_coming', (w) => [o.supplierCompany, w.grade(o.grade)]); await wait(null); },
+    async askForSample(offerId) { samples.push({ id: id(), offerId, status: 'requested', code: Math.random().toString(36).slice(2, 6).toUpperCase(), supplierCourier: null, requestedAt: new Date().toISOString() }); const o = offers.find((x) => x.id === offerId)!, p = personOf(o.supplierId); if (p) tell(p, 'sample_needed', (w) => [p.name, w.grade(o.grade), w.kg(o.quantityKg), owner.name!], undefined, samples[samples.length - 1].id); await wait(null); },
+    async markSampleSent(sampleId, courier) { const x = samples.find((y) => y.id === sampleId)!; Object.assign(x, { status: 'sent', supplierCourier: courier || null }); const o = offers.find((y) => y.id === x.offerId)!; tell(null, 'sample_coming', (w) => [o.supplierCompany!, w.grade(o.grade)]); await wait(null); },
     async markSampleReceived(sampleId) { samples.find((x) => x.id === sampleId)!.status = 'received'; await wait(null); },
     async sendSample(matchId, courier) { Object.assign(matchOf(matchId), { status: 'samplesent', courier: courier.trim() || null, sentAt: new Date().toISOString() }); toBuyer(matchId, 'sample_sent', (p, g, kg, notGiven) => [p.name, codeOf(matchId), g, kg, courier.trim() || notGiven]); await wait(null); },
     async skipSample(matchId) { matchOf(matchId).status = 'approved'; await wait(null); },
@@ -546,7 +558,10 @@ type Say = Parameters<typeof say>[3];
 type About = (person: Person, grade: string, quantity: string, notGiven: string) => (string | number)[];
 /** A number nobody uses any more. */
 function forgetContact(number: string) { if (number !== owner.phone && !people.some((p) => p.phone === number)) contacts.delete(number); }
-const personOf = (personId: string) => people.find((p) => p.id === personId)!;
+/** Undefined for a side that isn't named yet: then there is nobody to tell. */
+const personOf = (personId: string | null) => people.find((p) => p.id === personId);
+function noteSupply(o: StoredOffer, byBroker: boolean) { const p = personOf(o.supplierId); if (p) tell(byBroker ? p : null, byBroker ? 'supply_noted' : 'new_supply', (w) => [byBroker ? p.name : p.company, w.grade(o.grade), w.kg(o.quantityKg)]); }
+function noteDemand(i: StoredInquiry, byBroker: boolean) { const p = personOf(i.buyerId); if (p) tell(byBroker ? p : null, byBroker ? 'demand_noted' : 'new_demand', (w) => [byBroker ? p.name : p.company, w.grade(i.grade), w.kg(i.quantityKg)]); }
 const codeOf = (matchId: string) => samples.find((x) => x.offerId === matchOf(matchId).offerId)!.code!;
 
 /** To the broker when person is null. */
@@ -554,7 +569,8 @@ function tell(person: Person | null, template: string, values: Say, matchId?: st
   const contact = contacts.get(person?.phone ?? owner.phone);
   if (contact?.whatsApp) say(person ? { name: person.company, role: person.role } : { name: 'You', role: 'broker' }, contact.language, template, values, { matchId, sampleId });
 }
-function about(matchId: string, to: Person | null, subject: Person, template: string, values: About) {
+function about(matchId: string, to: Person | null | undefined, subject: Person | undefined, template: string, values: About) {
+  if (!subject || to === undefined) return;
   const m = matchOf(matchId);
   const o = offers.find((x) => x.id === m.offerId)!;
   tell(to, template, (w) => values(subject, w.grade(o.grade), w.kg(m.quantityKg), w.notGiven).map((v) => (typeof v === 'number' ? w.kg(v) : v)), matchId);
@@ -581,7 +597,7 @@ function answerAs(messageId: string, button: number) {
     if (x.status !== 'requested') return;
     x.status = 'sent';
     const o = offers.find((y) => y.id === x.offerId)!;
-    return tell(null, 'sample_coming', (w) => [o.supplierCompany, w.grade(o.grade)]);
+    return tell(null, 'sample_coming', (w) => [o.supplierCompany!, w.grade(o.grade)]);
   }
   const m = matchOf(matchId!);
   if (key === 'approve' || key === 'reject') {
@@ -612,7 +628,7 @@ function checkQuantity(offerId: string, inquiryId: string, kg: number) {
 
 // What was sent before you opened the preview.
 toBuyer('m3', 'payment_due', (p, grade, kg) => [p.name, grade, kg, day(indiaDate(2))]);
-tell(personOf('1'), 'sample_needed', (w) => [personOf('1').name, w.grade(offers[1].grade), w.kg(offers[1].quantityKg), owner.name!], undefined, 's2');
+tell(personOf('1')!, 'sample_needed', (w) => [personOf('1')!.name, w.grade(offers[1].grade), w.kg(offers[1].quantityKg), owner.name!], undefined, 's2');
 toBuyer('m1', 'sample_sent', (p, grade, kg) => [p.name, 'K7QM', grade, kg, 'By hand']);
 quoteMessage(matchOf('m1'));
 tell(null, 'approval_needed', () => ['Malabar Wellness', 'Kochi']);

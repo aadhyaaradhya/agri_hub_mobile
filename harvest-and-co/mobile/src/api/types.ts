@@ -79,9 +79,10 @@ export type Offer = {
   note: string | null;
   open: boolean;
   createdAt: string;
-  supplierId?: string;
-  supplierCompany?: string;
-  supplierCity?: string;
+  /** Null while the broker doesn't know yet whose lot it is. */
+  supplierId?: string | null;
+  supplierCompany?: string | null;
+  supplierCity?: string | null;
   negotiatedPricePerKg?: number | null;
   certificate?: Certificate | null;
 };
@@ -94,9 +95,10 @@ export type Inquiry = {
   note: string | null;
   open: boolean;
   createdAt: string;
-  buyerId?: string;
-  buyerCompany?: string;
-  buyerCity?: string;
+  /** Null while the broker doesn't know yet who is asking. */
+  buyerId?: string | null;
+  buyerCompany?: string | null;
+  buyerCity?: string | null;
   /** What the buyer told the broker they would pay. */
   buyerPricePerKg?: number | null;
 };
@@ -173,15 +175,16 @@ export type Money = { heldForSuppliers: number; toReceive: number; receiveOverdu
 type MatchBase = { quote: Quote | null;  id: string; inquiryId: string; grade: Grade; quantityKg: number; status: MatchStatus; courier: string | null; feedback: string | null };
 export type BrokerMatch = MatchBase & {
   offerId: string;
-  supplierCompany: string;
-  buyerCompany: string;
+  /** Null while not named. A booked deal always has both. */
+  supplierCompany: string | null;
+  buyerCompany: string | null;
   wantedGrade: Grade;
   pricePerKg: number;
   sample: Sample | null;
   /** False when the buyer didn't need one. */
   sampleSent: boolean;
-  supplierId: string;
-  buyerId: string;
+  supplierId: string | null;
+  buyerId: string | null;
   /** The broker's own two prices while bargaining. Final only once booked. */
   buyPricePerKg?: number | null;
   sellPricePerKg?: number | null;
@@ -253,6 +256,8 @@ export interface Api {
   updateOffer(id: string, body: { grade: Grade; quantityKg: number; askingPricePerKg: number; note: string }): Promise<void>;
   updateInquiry(id: string, body: { grade: Grade; quantityKg: number; note: string; buyerPricePerKg?: number | null }): Promise<void>;
   addOffer(body: { supplierId?: string; grade: Grade; quantityKg: number; askingPricePerKg: number; note: string }): Promise<void>;
+  /** Only while it has none. */
+  setSupplier(offerId: string, personId: string): Promise<void>;
   setNegotiatedPrice(id: string, pricePerKg: number | null): Promise<void>;
   /** Null removes it. Husk only. */
   setCertificate(offerId: string, certificate: Certificate | null): Promise<void>;
@@ -260,6 +265,7 @@ export interface Api {
   closeOffer(id: string): Promise<void>;
   inquiries(): Promise<Inquiry[]>;
   addInquiry(body: { buyerId?: string; grade: Grade; quantityKg: number; note: string; buyerPricePerKg?: number | null }): Promise<void>;
+  setBuyer(inquiryId: string, personId: string): Promise<void>;
   closeInquiry(id: string): Promise<void>;
   /** How the prices of one lot, demand or match moved, oldest first. */
   priceHistory(id: string): Promise<PriceChange[]>;

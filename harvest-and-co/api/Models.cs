@@ -61,7 +61,9 @@ public class Offer
 {
     public Guid Id { get; init; } = Guid.NewGuid();
     public required Guid BrokerId { get; init; }
-    public required Guid SupplierId { get; init; }
+
+    /// <summary>Null while the broker doesn't know who it is: other brokers and traders often say so only when a deal is made.</summary>
+    public required Guid? SupplierId { get; set; }
     public required Grade Grade { get; set; }
     public required long QuantityKg { get; set; }
 
@@ -83,7 +85,9 @@ public class Inquiry
 {
     public Guid Id { get; init; } = Guid.NewGuid();
     public required Guid BrokerId { get; init; }
-    public required Guid BuyerId { get; init; }
+
+    /// <summary>Null while the broker doesn't know who it is. A deal can't be booked before that.</summary>
+    public required Guid? BuyerId { get; set; }
 
     /// <summary>Purity here is the lowest the buyer accepts.</summary>
     public required Grade Grade { get; set; }
